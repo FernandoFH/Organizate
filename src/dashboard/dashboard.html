@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Organizate — Enfoque y Metas</title>
+    <script src="../shared/theme-init.js"></script>
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="../shared/components.css" />
+    <link rel="stylesheet" href="./dashboard.css" />
+  </head>
+  <body>
+    <div class="app-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar" aria-label="Navegación principal">
+        <div class="sidebar-brand">
+          <img src="../../assets/icons/icon-32.png" alt="Organizate" class="brand-mark" />
+          <span class="brand-name">Organizate</span>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button class="nav-item" data-view="today" aria-current="page" type="button">
+            <span class="nav-icon" data-icon="sun"></span>
+            <span>Hoy</span>
+          </button>
+          <button class="nav-item" data-view="tabs" type="button">
+            <span class="nav-icon" data-icon="layers"></span>
+            <span>Pestañas y grupos</span>
+            <span id="nav-tabs-count" class="nav-count font-mono">0</span>
+          </button>
+          <button class="nav-item" data-view="tasks" type="button">
+            <span class="nav-icon" data-icon="target"></span>
+            <span>Metas y tareas</span>
+            <span id="nav-tasks-count" class="nav-count font-mono">0</span>
+          </button>
+          <button class="nav-item" data-view="time" type="button">
+            <span class="nav-icon" data-icon="chart"></span>
+            <span>Tiempo</span>
+          </button>
+          <button class="nav-item" data-view="shield" type="button">
+            <span class="nav-icon" data-icon="shield"></span>
+            <span>Bloqueador y favoritos</span>
+          </button>
+        </nav>
+
+        <div id="sidebar-pomo-pill" class="sidebar-pomo" hidden>
+          <span class="badge badge-sage">Enfoque</span>
+          <span id="sidebar-pomo-time" class="font-mono">25:00</span>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="btn-sidebar-collapse" class="btn btn-primary sidebar-cta" type="button">
+            <span data-icon="collapse"></span>
+            <span>Colapsar pestañas</span>
+          </button>
+          <div class="shortcut-hint">
+            <span>Atajo rápido</span>
+            <kbd>Alt+Shift+C</kbd>
+          </div>
+          <div class="theme-switch" role="group" aria-label="Tema de la interfaz">
+            <button class="theme-seg" data-theme-choice="system" type="button" aria-pressed="true">Auto</button>
+            <button class="theme-seg" data-theme-choice="light" type="button" aria-pressed="false">Claro</button>
+            <button class="theme-seg" data-theme-choice="dark" type="button" aria-pressed="false">Oscuro</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="workspace">
+        <div class="workspace-inner">
+          <!-- VIEW 1: HOY -->
+          <section id="view-today" class="view-section">
+            <header class="today-header">
+              <div>
+                <p id="today-date" class="today-date"></p>
+                <h1 id="today-greeting" class="today-title font-serif">Buenos días</h1>
+              </div>
+              <div id="live-clock" class="live-clock font-mono">09:00</div>
+            </header>
+
+            <div class="daily-focus-block">
+              <span class="section-label">Prioridad principal de hoy</span>
+              <div class="daily-focus-input-row">
+                <button id="dash-toggle-goal" class="check-btn check-lg" role="checkbox" aria-checked="false" aria-label="Completar prioridad del día" type="button"></button>
+                <input
+                  id="dash-daily-goal"
+                  class="daily-focus-input"
+                  type="text"
+                  placeholder="¿Qué única cosa hará que hoy valga la pena?"
+                  maxlength="140"
+                />
+              </div>
+            </div>
+
+            <div class="today-grid">
+              <!-- Pomodoro Widget -->
+              <div class="surface panel pomo-panel">
+                <div class="panel-head">
+                  <div class="mode-tabs" role="tablist">
+                    <button class="mode-tab" data-mode="focus" role="tab" aria-selected="true" type="button">Enfoque</button>
+                    <button class="mode-tab" data-mode="shortBreak" role="tab" aria-selected="false" type="button">Pausa corta</button>
+                    <button class="mode-tab" data-mode="longBreak" role="tab" aria-selected="false" type="button">Pausa larga</button>
+                  </div>
+                  <span id="dash-pomo-sessions" class="badge badge-neutral font-mono">0 bloques</span>
+                </div>
+
+                <div class="pomo-stage">
+                  <div id="dash-pomo-display" class="pomo-clock font-mono">25:00</div>
+                  <div class="pomo-btn-row">
+                    <button id="dash-pomo-toggle" class="btn btn-primary" type="button">
+                      <span id="dash-pomo-icon"></span>
+                      <span id="dash-pomo-label">Iniciar enfoque</span>
+                    </button>
+                    <button id="dash-pomo-reset" class="btn btn-secondary" type="button">Reiniciar</button>
+                  </div>
+                </div>
+
+                <hr class="divider" />
+
+                <div class="pomo-footer-row">
+                  <label class="inline-switch-label">
+                    <span>Bloquear distracciones al enfocar</span>
+                    <button id="dash-quick-blocker" class="switch" role="switch" aria-checked="false" type="button"></button>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Quick Tasks Widget -->
+              <div class="surface panel tasks-panel">
+                <div class="panel-head">
+                  <span class="section-label">Tareas pendientes</span>
+                  <button class="link-btn" data-goto="tasks" type="button">Gestionar</button>
+                </div>
+
+                <ul id="today-task-list" class="clean-list"></ul>
+
+                <form id="form-today-task" class="inline-add-form">
+                  <input id="input-today-task" class="input" type="text" placeholder="Añadir tarea..." maxlength="140" autocomplete="off" />
+                  <button class="btn btn-secondary" type="submit">Añadir</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Favorites Row -->
+            <div class="today-favorites">
+              <div class="panel-head">
+                <span class="section-label">Accesos rápidos</span>
+                <button class="link-btn" data-goto="shield" type="button">Editar favoritos</button>
+              </div>
+              <div id="today-fav-grid" class="fav-grid"></div>
+            </div>
+          </section>
+
+          <!-- VIEW 2: PESTAÑAS Y GRUPOS -->
+          <section id="view-tabs" class="view-section" hidden>
+            <header class="view-header">
+              <div>
+                <h1 class="view-title">Pestañas y grupos</h1>
+                <p class="view-subtitle">Colapsa tus pestañas abiertas y organízalas por temas de interés.</p>
+              </div>
+              <div class="view-header-actions">
+                <button id="btn-tabs-collapse" class="btn btn-primary" type="button">
+                  <span data-icon="collapse"></span>
+                  <span>Colapsar ventana actual</span>
+                </button>
+              </div>
+            </header>
+
+            <div class="toolbar">
+              <div class="search-box">
+                <span class="search-icon" data-icon="search"></span>
+                <input id="input-tab-search" class="input search-input" type="search" placeholder="Filtrar pestañas o dominios..." />
+              </div>
+              <button id="btn-toggle-select-tabs" class="btn btn-primary" type="button">
+                <span data-icon="checkSquare"></span>
+                <span>Seleccionar pestañas</span>
+              </button>
+              <button id="btn-toggle-new-group" class="btn btn-secondary" type="button">
+                <span data-icon="plus"></span>
+                <span>Nuevo grupo</span>
+              </button>
+            </div>
+
+            <!-- Collapsible New Group Form -->
+            <form id="form-new-group" class="surface create-box" hidden>
+              <div class="create-grid">
+                <div>
+                  <label class="field-label" for="input-group-name">Nombre del grupo</label>
+                  <input id="input-group-name" class="input" type="text" placeholder="Ej. Producto, Finanzas, Investigación" required maxlength="40" />
+                </div>
+                <div>
+                  <label class="field-label" for="input-group-domains">Dominios automáticos (opcional)</label>
+                  <input id="input-group-domains" class="input" type="text" placeholder="Ej. figma.com, linear.app" />
+                </div>
+                <div>
+                  <label class="field-label" for="select-group-color">Etiqueta</label>
+                  <select id="select-group-color" class="input">
+                    <option value="slate">Azul pizarra</option>
+                    <option value="sage">Verde salvia</option>
+                    <option value="ochre">Ocre cálido</option>
+                    <option value="lavender">Lavanda</option>
+                    <option value="clay">Arcilla</option>
+                  </select>
+                </div>
+              </div>
+              <div class="create-actions">
+                <button id="btn-cancel-group" class="btn btn-ghost" type="button">Cancelar</button>
+                <button class="btn btn-primary" type="submit">Crear grupo</button>
+              </div>
+            </form>
+
+            <!-- Lightweight tab picker: choose which open tabs to save -->
+            <div id="select-tabs-panel" class="surface create-box" hidden>
+              <div class="select-head">
+                <span class="section-label">Elegí qué pestañas abiertas guardar</span>
+                <div class="select-head-actions">
+                  <button id="btn-select-all-tabs" class="link-btn" type="button">Marcar todas</button>
+                  <button id="btn-select-none-tabs" class="link-btn" type="button">Ninguna</button>
+                </div>
+              </div>
+              <div class="select-group-row">
+                <label class="field-label" for="select-tabs-group">Guardar en</label>
+                <select id="select-tabs-group" class="input input-select">
+                  <option value="__auto__">Auto-agrupar por dominio</option>
+                </select>
+              </div>
+              <ul id="open-tabs-list" class="clean-list select-tabs-list"></ul>
+              <div class="create-actions">
+                <button id="btn-cancel-select-tabs" class="btn btn-ghost" type="button">Cancelar</button>
+                <button id="btn-save-selected-tabs" class="btn btn-primary" type="button">Guardar seleccionadas</button>
+              </div>
+            </div>
+
+            <div id="groups-container" class="groups-stack"></div>
+          </section>
+
+          <!-- VIEW 3: METAS Y TAREAS -->
+          <section id="view-tasks" class="view-section" hidden>
+            <header class="view-header">
+              <div>
+                <h1 class="view-title">Metas y tareas</h1>
+                <p class="view-subtitle">Convierte tus objetivos en pasos pequeños y medibles.</p>
+              </div>
+            </header>
+
+            <!-- Goals -->
+            <div class="block-stack">
+              <div class="panel-head">
+                <span class="section-label">Metas activas</span>
+              </div>
+
+              <form id="form-new-goal" class="inline-goal-form">
+                <input id="input-goal-title" class="input" type="text" placeholder="Nueva meta (ej. Publicar extensión v1.0)" required maxlength="120" />
+                <input id="input-goal-target" class="input input-narrow font-mono" type="number" min="1" max="99" value="4" title="Objetivo numérico" />
+                <button class="btn btn-primary" type="submit">Añadir meta</button>
+              </form>
+
+              <div id="goals-list" class="goals-grid"></div>
+            </div>
+
+            <hr class="divider section-divider" />
+
+            <!-- Tasks -->
+            <div class="block-stack">
+              <div class="panel-head">
+                <span class="section-label">Lista de tareas</span>
+                <div class="filter-pills">
+                  <button class="filter-pill" data-task-filter="all" aria-pressed="true" type="button">Todas</button>
+                  <button class="filter-pill" data-task-filter="pending" aria-pressed="false" type="button">Pendientes</button>
+                  <button class="filter-pill" data-task-filter="done" aria-pressed="false" type="button">Completadas</button>
+                </div>
+              </div>
+
+              <form id="form-full-task" class="inline-goal-form">
+                <input id="input-full-task" class="input" type="text" placeholder="Añadir nueva tarea..." required maxlength="140" />
+                <select id="select-task-goal" class="input input-select">
+                  <option value="">Sin meta vinculada</option>
+                </select>
+                <button class="btn btn-primary" type="submit">Guardar</button>
+              </form>
+
+              <div class="surface list-surface">
+                <ul id="full-task-list" class="clean-list"></ul>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 4: TIEMPO POR GRUPO -->
+          <section id="view-time" class="view-section" hidden>
+            <header class="view-header">
+              <div>
+                <h1 class="view-title">Tiempo por grupo</h1>
+                <p class="view-subtitle">Distribución real de tu atención en el navegador, almacenada solo en tu equipo.</p>
+              </div>
+              <div class="filter-pills">
+                <button class="filter-pill" data-time-range="today" aria-pressed="true" type="button">Hoy</button>
+                <button class="filter-pill" data-time-range="week" aria-pressed="false" type="button">7 días</button>
+              </div>
+            </header>
+
+            <div class="summary-strip">
+              <div class="surface summary-cell">
+                <span class="section-label">Tiempo registrado</span>
+                <div id="time-total-value" class="summary-value font-mono">0m</div>
+              </div>
+              <div class="surface summary-cell">
+                <span class="section-label">Bloques Pomodoro hoy</span>
+                <div id="time-pomo-value" class="summary-value font-mono">0</div>
+              </div>
+              <div class="surface summary-cell">
+                <span class="section-label">Grupo principal</span>
+                <div id="time-top-group" class="summary-value summary-text">—</div>
+              </div>
+            </div>
+
+            <div class="time-grid">
+              <div class="surface panel">
+                <div class="panel-head">
+                  <span class="section-label">Por grupo de interés</span>
+                </div>
+                <div id="time-groups-bars" class="bars-list"></div>
+              </div>
+
+              <div class="surface panel">
+                <div class="panel-head">
+                  <span class="section-label">Dominios más visitados</span>
+                </div>
+                <ul id="time-domains-list" class="clean-list"></ul>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 5: BLOQUEADOR Y FAVORITOS -->
+          <section id="view-shield" class="view-section" hidden>
+            <header class="view-header">
+              <div>
+                <h1 class="view-title">Bloqueador y favoritos</h1>
+                <p class="view-subtitle">Elimina distracciones y mantén a mano tus herramientas esenciales.</p>
+              </div>
+            </header>
+
+            <div class="shield-grid">
+              <!-- Website Blocker -->
+              <div class="surface panel">
+                <div class="panel-head">
+                  <span class="section-label">Sitios bloqueados</span>
+                  <span id="shield-status-badge" class="badge badge-neutral">Inactivo</span>
+                </div>
+
+                <div class="settings-list">
+                  <label class="inline-switch-label">
+                    <div>
+                      <div class="setting-title">Activar bloqueador</div>
+                      <div class="setting-sub">Redirige dominios distraídos a una pantalla de pausa.</div>
+                    </div>
+                    <button id="shield-master-switch" class="switch" role="switch" aria-checked="false" type="button"></button>
+                  </label>
+                  <hr class="divider" />
+                  <label class="inline-switch-label">
+                    <div>
+                      <div class="setting-title">Solo durante Pomodoro</div>
+                      <div class="setting-sub">Bloquea únicamente cuando hay un bloque de enfoque activo.</div>
+                    </div>
+                    <button id="shield-focus-only-switch" class="switch" role="switch" aria-checked="true" type="button"></button>
+                  </label>
+                </div>
+
+                <form id="form-add-blocked" class="inline-add-form">
+                  <input id="input-blocked-domain" class="input" type="text" placeholder="Ej. youtube.com, x.com" required />
+                  <button class="btn btn-primary" type="submit">Bloquear</button>
+                </form>
+
+                <ul id="blocked-sites-list" class="clean-list"></ul>
+              </div>
+
+              <!-- Favorites / Bookmarks -->
+              <div class="surface panel">
+                <div class="panel-head">
+                  <span class="section-label">Sitios favoritos</span>
+                  <span id="fav-count-badge" class="badge badge-neutral font-mono">0</span>
+                </div>
+
+                <form id="form-add-favorite" class="fav-form">
+                  <input id="input-fav-title" class="input" type="text" placeholder="Nombre (ej. Notion)" required maxlength="50" />
+                  <input id="input-fav-url" class="input" type="text" placeholder="https://notion.so" required />
+                  <button class="btn btn-primary" type="submit">Guardar favorito</button>
+                </form>
+
+                <ul id="favorites-manage-list" class="clean-list"></ul>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./dashboard.js"></script>
+  </body>
+</html>

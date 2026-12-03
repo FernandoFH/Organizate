@@ -1,12 +1,65 @@
 {
-    "manifest_version": 3,
-    "name": "Organizate",
-    "version": "1.0",
-    "description": "Best Extencion to Organizate in Internet stuff",
-    "icons": {
-        "128":"./icons/Organizate.png"
-    }, 
-    "action":{
-        "default_popup": "popup.html"
+  "manifest_version": 3,
+  "name": "Organizate",
+  "version": "1.0.0",
+  "description": "Enfócate y cumple tus metas: organiza pestañas en grupos, controla tu tiempo con Pomodoro, bloquea distracciones y gestiona tus tareas.",
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "32": "assets/icons/icon-32.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Organizate",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "32": "assets/icons/icon-32.png",
+      "48": "assets/icons/icon-48.png"
     }
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "chrome_url_overrides": {
+    "newtab": "src/dashboard/dashboard.html"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms",
+    "declarativeNetRequest",
+    "notifications",
+    "favicon"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/blocked/blocked.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "commands": {
+    "collapse-tabs": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Colapsar todas las pestañas abiertas en Organizate"
+    },
+    "toggle-pomodoro": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Iniciar o pausar el temporizador Pomodoro"
+    },
+    "open-dashboard": {
+      "suggested_key": {
+        "default": "Alt+Shift+O"
+      },
+      "description": "Abrir el tablero de Organizate"
+    }
+  }
 }

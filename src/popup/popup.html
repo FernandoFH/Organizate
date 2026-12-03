@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Organizate</title>
+    <script src="../shared/theme-init.js"></script>
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="../shared/components.css" />
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <div class="popup-shell">
+      <header class="popup-header">
+        <div class="brand">
+          <img src="../../assets/icons/icon-32.png" alt="Organizate" class="brand-mark" />
+          <span class="brand-name">Organizate</span>
+        </div>
+        <button id="btn-open-dashboard" class="btn btn-secondary btn-sm" type="button">
+          <span>Tablero</span>
+          <span id="icon-open-dash"></span>
+        </button>
+      </header>
+
+      <main class="popup-main">
+        <!-- Pomodoro Card -->
+        <section class="surface pomodoro-card" aria-label="Temporizador Pomodoro">
+          <div class="pomodoro-top">
+            <div class="mode-tabs" role="tablist" aria-label="Modo del temporizador">
+              <button class="mode-tab" data-mode="focus" role="tab" aria-selected="true" type="button">Enfoque</button>
+              <button class="mode-tab" data-mode="shortBreak" role="tab" aria-selected="false" type="button">Pausa</button>
+              <button class="mode-tab" data-mode="longBreak" role="tab" aria-selected="false" type="button">Larga</button>
+            </div>
+            <span id="pomo-sessions" class="badge badge-neutral font-mono">0 hoy</span>
+          </div>
+
+          <div class="pomodoro-body">
+            <div id="pomo-display" class="pomo-time font-mono">25:00</div>
+            <div class="pomo-controls">
+              <button id="btn-pomo-toggle" class="btn btn-primary" type="button">
+                <span id="icon-pomo-toggle"></span>
+                <span id="label-pomo-toggle">Iniciar</span>
+              </button>
+              <button id="btn-pomo-reset" class="btn btn-secondary btn-icon" type="button" title="Reiniciar temporizador" aria-label="Reiniciar temporizador"></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick Actions Strip -->
+        <section class="actions-grid" aria-label="Acciones rápidas">
+          <button id="btn-collapse-tabs" class="surface action-tile" type="button">
+            <div class="action-tile-top">
+              <span id="icon-collapse" class="tile-icon"></span>
+              <span id="open-tabs-badge" class="badge badge-slate font-mono">0</span>
+            </div>
+            <div class="action-tile-title">Colapsar pestañas</div>
+            <div class="action-tile-sub">Guardar en grupos</div>
+          </button>
+
+          <div class="surface action-tile blocker-tile">
+            <div class="action-tile-top">
+              <span id="icon-shield" class="tile-icon"></span>
+              <button id="switch-blocker" class="switch" role="switch" aria-checked="false" aria-label="Activar bloqueador de sitios" type="button"></button>
+            </div>
+            <div class="action-tile-title">Bloqueador</div>
+            <div id="blocker-status-text" class="action-tile-sub">Desactivado</div>
+          </div>
+        </section>
+
+        <!-- Daily Goal & Quick Tasks -->
+        <section class="popup-section" aria-label="Meta y tareas de hoy">
+          <div class="section-head">
+            <span class="section-label">Enfoque del día</span>
+            <button id="btn-view-tasks" class="link-subtle" type="button">Ver todo</button>
+          </div>
+
+          <div class="goal-row">
+            <button id="btn-toggle-goal" class="check-btn" role="checkbox" aria-checked="false" aria-label="Marcar meta del día" type="button"></button>
+            <input
+              id="input-daily-goal"
+              class="goal-input"
+              type="text"
+              placeholder="Define tu prioridad principal hoy..."
+              maxlength="120"
+            />
+          </div>
+
+          <hr class="divider" />
+
+          <ul id="popup-task-list" class="task-list"></ul>
+
+          <form id="form-quick-task" class="quick-form">
+            <input
+              id="input-quick-task"
+              class="input"
+              type="text"
+              placeholder="Añadir una tarea rápida..."
+              maxlength="140"
+              autocomplete="off"
+            />
+            <button class="btn btn-secondary btn-icon" type="submit" title="Añadir tarea" aria-label="Añadir tarea" id="btn-add-task-icon"></button>
+          </form>
+        </section>
+
+        <!-- Favorites Strip -->
+        <section class="popup-section" aria-label="Favoritos rápidos">
+          <div class="section-head">
+            <span class="section-label">Favoritos</span>
+            <button id="btn-save-current-fav" class="link-subtle" type="button">+ Guardar pestaña actual</button>
+          </div>
+          <div id="popup-fav-list" class="fav-chips"></div>
+        </section>
+
+        <!-- Theme -->
+        <section class="popup-section" aria-label="Tema" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span class="section-label">Tema</span>
+          <div class="theme-switch" role="group" aria-label="Tema de la interfaz">
+            <button class="theme-seg" data-theme-choice="system" type="button" aria-pressed="true">Auto</button>
+            <button class="theme-seg" data-theme-choice="light" type="button" aria-pressed="false">Claro</button>
+            <button class="theme-seg" data-theme-choice="dark" type="button" aria-pressed="false">Oscuro</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./popup.js"></script>
+  </body>
+</html>

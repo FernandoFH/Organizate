@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>En pausa — Organizate</title>
+    <script src="../shared/theme-init.js"></script>
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="../shared/components.css" />
+    <link rel="stylesheet" href="./blocked.css" />
+  </head>
+  <body>
+    <main class="blocked-shell">
+      <div class="blocked-card surface">
+        <div class="blocked-meta">
+          <span class="badge badge-clay">Sitio en pausa</span>
+          <span id="blocked-domain" class="domain-pill font-mono">sitio</span>
+        </div>
+
+        <h1 class="blocked-title font-serif">Protege tu atención.</h1>
+        <p class="blocked-copy">
+          Decidiste bloquear este dominio para mantener el foco en lo que importa hoy.
+        </p>
+
+        <div id="goal-box" class="goal-callout" hidden>
+          <span class="section-label">Tu prioridad de hoy</span>
+          <p id="goal-text" class="goal-text"></p>
+        </div>
+
+        <div id="pomo-box" class="pomo-callout font-mono" hidden>
+          <span>Bloque de enfoque en curso</span>
+          <strong id="pomo-remaining">25:00</strong>
+        </div>
+
+        <div class="blocked-actions">
+          <button id="btn-back-dashboard" class="btn btn-primary" type="button">
+            Volver a Organizate
+          </button>
+          <button id="btn-close-tab" class="btn btn-secondary" type="button">
+            Cerrar pestaña
+          </button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="./blocked.js"></script>
+  </body>
+</html>

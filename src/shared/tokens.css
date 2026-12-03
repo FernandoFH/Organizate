@@ -1,0 +1,158 @@
+/* Organizate Design Tokens — Warm Utilitarian Minimalism */
+
+:root {
+  /* Surfaces (warm monochrome) */
+  --bg-canvas: #f7f6f3;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1efe9;
+  --bg-hover: #ece9e2;
+  --bg-active: #e4e1d8;
+
+  /* Ink */
+  --ink-primary: #191918;
+  --ink-secondary: #686661;
+  --ink-tertiary: #96948e;
+  --ink-inverse: #f7f6f3;
+
+  /* Borders */
+  --border-subtle: #eae8e2;
+  --border-strong: #d9d6cd;
+  --border-focus: #191918;
+
+  /* Semantic spot pastels */
+  --sage-bg: #ebf2ea;
+  --sage-ink: #2c5b31;
+  --sage-border: #d2e3d0;
+
+  --clay-bg: #fbeceb;
+  --clay-ink: #992f2b;
+  --clay-border: #f2cfcc;
+
+  --slate-bg: #e7f1fa;
+  --slate-ink: #1e5b88;
+  --slate-border: #c9dff2;
+
+  --ochre-bg: #faf1da;
+  --ochre-ink: #885b00;
+  --ochre-border: #eedfb3;
+
+  --lavender-bg: #f1ecf8;
+  --lavender-ink: #593c8a;
+  --lavender-border: #ddd3ec;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* Radii */
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 9999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+
+  /* Elevation (ultra-diffuse, barely there) */
+  --shadow-hover: 0 2px 8px rgba(25, 25, 24, 0.04);
+
+  /* Interaction */
+  --btn-primary-hover: #2f2f2c;
+
+  color-scheme: light;
+}
+
+/* ============================================================
+   Dark Mode — warm dark palette
+   Applies when: (a) the OS is dark AND the user has not forced
+   light, or (b) the user explicitly selects Dark (data-theme).
+   ============================================================ */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg-canvas: #171614;
+    --bg-surface: #201f1c;
+    --bg-subtle: #2a2824;
+    --bg-hover: #33302b;
+    --bg-active: #3b382f;
+
+    --ink-primary: #f3f1eb;
+    --ink-secondary: #a8a59d;
+    --ink-tertiary: #7a7770;
+    --ink-inverse: #171614;
+
+    --border-subtle: #2e2c28;
+    --border-strong: #423f39;
+    --border-focus: #f3f1eb;
+
+    --sage-bg: #1e2a20;
+    --sage-ink: #9cd3a1;
+    --sage-border: #2c3d2e;
+
+    --clay-bg: #2d1d1c;
+    --clay-ink: #f0a6a1;
+    --clay-border: #432f2d;
+
+    --slate-bg: #15212c;
+    --slate-ink: #8cc1ea;
+    --slate-border: #243a4c;
+
+    --ochre-bg: #2a2413;
+    --ochre-ink: #e3c069;
+    --ochre-border: #3d3620;
+
+    --lavender-bg: #231f30;
+    --lavender-ink: #c6b2f2;
+    --lavender-border: #342c49;
+
+    --shadow-hover: 0 2px 10px rgba(0, 0, 0, 0.35);
+    --btn-primary-hover: #e4e1d8;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #171614;
+  --bg-surface: #201f1c;
+  --bg-subtle: #2a2824;
+  --bg-hover: #33302b;
+  --bg-active: #3b382f;
+
+  --ink-primary: #f3f1eb;
+  --ink-secondary: #a8a59d;
+  --ink-tertiary: #7a7770;
+  --ink-inverse: #171614;
+
+  --border-subtle: #2e2c28;
+  --border-strong: #423f39;
+  --border-focus: #f3f1eb;
+
+  --sage-bg: #1e2a20;
+  --sage-ink: #9cd3a1;
+  --sage-border: #2c3d2e;
+
+  --clay-bg: #2d1d1c;
+  --clay-ink: #f0a6a1;
+  --clay-border: #432f2d;
+
+  --slate-bg: #15212c;
+  --slate-ink: #8cc1ea;
+  --slate-border: #243a4c;
+
+  --ochre-bg: #2a2413;
+  --ochre-ink: #e3c069;
+  --ochre-border: #3d3620;
+
+  --lavender-bg: #231f30;
+  --lavender-ink: #c6b2f2;
+  --lavender-border: #342c49;
+
+  --shadow-hover: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --btn-primary-hover: #e4e1d8;
+}
