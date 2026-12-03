@@ -19,6 +19,13 @@ Lista completa de tareas técnicas, de diseño, legales y operativas para llevar
 
 ---
 
+## ⏳ Pendientes a decidir (próxima sesión)
+
+- [ ] **Default del bloqueador (`onlyDuringFocus`)**: hoy el escudo solo bloquea durante un Pomodoro activo (`blockerSettings.onlyDuringFocus: true` en `createDefaultState`, `src/shared/storage.js`). Decisión pendiente: cambiarlo a `false` para que **bloquee apenas se activa el escudo**, sin depender de un Pomodoro en curso. Es un cambio de 1 línea. (El usuario puede lograr el mismo efecto manualmente apagando "Solo durante Pomodoro" en ajustes.)
+- [ ] **Suite de tests unitarios liviana**: armar tests con el **runner nativo de Node (`node:test`, cero dependencias)** para `src/shared/utils.js` (dominios, URLs, timers, fechas) y opcionalmente el dedupe / transiciones Pomodoro. Encaja con la filosofía sin build del proyecto. ⚠️ Requiere destrabar antes `node`/`nvm` en el entorno local (el hook roto de `_load_nvm`). Detalle completo en Fase 5.
+
+---
+
 ## Fase 1 — Validación Local y QA Funcional (Prioridad Alta)
 
 - [ ] **Cargar la extensión en Chrome** (`chrome://extensions` → activar *Modo de desarrollador* → *Cargar descomprimida* → seleccionar la carpeta raíz `Organizate`).
