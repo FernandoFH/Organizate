@@ -30,6 +30,7 @@
               <button class="mode-tab" data-mode="focus" role="tab" aria-selected="true" type="button">Enfoque</button>
               <button class="mode-tab" data-mode="shortBreak" role="tab" aria-selected="false" type="button">Pausa</button>
               <button class="mode-tab" data-mode="longBreak" role="tab" aria-selected="false" type="button">Larga</button>
+              <button class="mode-tab" data-mode="freeFocus" role="tab" aria-selected="false" type="button">Libre</button>
             </div>
             <span id="pomo-sessions" class="badge badge-neutral font-mono">0 hoy</span>
           </div>
@@ -67,25 +68,12 @@
           </div>
         </section>
 
-        <!-- Daily Goal & Quick Tasks -->
-        <section class="popup-section" aria-label="Meta y tareas de hoy">
+        <!-- Quick Tasks -->
+        <section class="popup-section" aria-label="Tareas pendientes">
           <div class="section-head">
-            <span class="section-label">Enfoque del día</span>
+            <span class="section-label">Tareas pendientes</span>
             <button id="btn-view-tasks" class="link-subtle" type="button">Ver todo</button>
           </div>
-
-          <div class="goal-row">
-            <button id="btn-toggle-goal" class="check-btn" role="checkbox" aria-checked="false" aria-label="Marcar meta del día" type="button"></button>
-            <input
-              id="input-daily-goal"
-              class="goal-input"
-              type="text"
-              placeholder="Define tu prioridad principal hoy..."
-              maxlength="120"
-            />
-          </div>
-
-          <hr class="divider" />
 
           <ul id="popup-task-list" class="task-list"></ul>
 

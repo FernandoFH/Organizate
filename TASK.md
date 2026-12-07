@@ -1,113 +1,107 @@
 # TASK — Roadmap hacia Producción (Chrome Web Store)
 
-Lista completa de tareas técnicas, de diseño, legales y operativas para llevar **Organizate** desde el MVP actual hasta su publicación oficial en la Chrome Web Store.
+Lista actualizada de todo lo completado en **Organizate v1.0** y el checklist exacto de lo que se necesita para **hacer pública la extensión en la Chrome Web Store**.
 
 ---
 
-## Base ya completada en la reorganización
+## Estado actual: Features v1.0 cerradas
 
 - [x] Arquitectura modular Manifest V3 (`src/background`, `src/popup`, `src/dashboard`, `src/blocked`, `src/shared`, `assets/icons`).
-- [x] Sistema de diseño moderno y minimalista documentado en `DESIGN.md` y tokenizado en `src/shared/tokens.css`.
+- [x] Sistema de diseño minimalista cálido (`DESIGN.md`, `tokens.css`, `components.css`) con modo claro/oscuro automático y manual (`theme-init.js`).
 - [x] Íconos vectoriales y PNG con transparencia real en `16px`, `32px`, `48px` y `128px`.
-- [x] Funcionalidades núcleo implementadas:
-  - Colapsar pestañas abiertas y organizarlas por grupos de interés.
-  - Temporizador Pomodoro persistente con `chrome.alarms`, badge en la barra y notificaciones.
-  - Bloqueador de sitios con `chrome.declarativeNetRequest` y pantalla de pausa (`src/blocked/`).
-  - Registro automático de tiempo por grupo y dominio (almacenamiento 100% local).
-  - Prioridad del día, metas medibles, lista de tareas y favoritos rápidos.
+- [x] **Hoy**: reloj en vivo, Pomodoro editable inline + modo **Foco libre** (1h/2h/3h/4h o personalizado hasta 12h en formato `HH:MM:SS`), tareas con **Drag & Drop** para priorizar, pestañas *Pendientes / Cumplidas*, sonido ambiente y favoritos rápidos.
+- [x] **Proyectos (barra lateral)**: lista de proyectos con color y contador, creación rápida inline, vista por proyecto con barra de progreso, prioridad cíclica (`Alta`/`Media`/`Baja`), fecha límite (*deadline*) con detección de vencidas y ordenamiento manual/prioridad/fecha.
+- [x] **Pestañas y grupos**: colapso con deduplicación global, grupos colapsables tipo acordeón, edición inline de grupos (nombre, dominios, color), paneles inferiores colapsables (*Archivar pestañas específicas*, *Nuevo grupo*) e **Importar / Exportar** al final (lista de URLs tipo OneTab/Markdown y respaldo JSON con confirmación en dos pasos).
+- [x] **Sonido ambiente de enfoque (100% local)**: sintetizador Web Audio offline (`src/shared/ambient-audio.js`) con 5 paisajes combinables (*Estática*, *Lluvia*, *Mar*, *Biblioteca*, *Marrón*), volumen, campana suave al terminar y sincronización opcional con Pomodoro/Foco libre.
+- [x] **Bloqueador de sitios y Tiempo**: redirección con `declarativeNetRequest` a pantalla de pausa (`src/blocked/`), `onlyDuringFocus: true` por defecto (compatible con Pomodoro y Foco libre), y seguimiento local de tiempo por grupo y dominio.
+- [x] **Seguridad UX**: botón *Deshacer (Undo)* de 5s en el toast al borrar tareas, pestañas, grupos o proyectos; popup sincronizado con *Hoy* y *Foco libre*.
 - [x] Script de empaquetado limpio (`scripts/package.py`) para generar el `.zip` de la tienda.
 
 ---
 
-## ⏳ Pendientes a decidir (próxima sesión)
+## 🚀 Checklist obligatorio para hacerla pública (Chrome Web Store)
 
-- [ ] **Default del bloqueador (`onlyDuringFocus`)**: hoy el escudo solo bloquea durante un Pomodoro activo (`blockerSettings.onlyDuringFocus: true` en `createDefaultState`, `src/shared/storage.js`). Decisión pendiente: cambiarlo a `false` para que **bloquee apenas se activa el escudo**, sin depender de un Pomodoro en curso. Es un cambio de 1 línea. (El usuario puede lograr el mismo efecto manualmente apagando "Solo durante Pomodoro" en ajustes.)
-- [ ] **Suite de tests unitarios liviana**: armar tests con el **runner nativo de Node (`node:test`, cero dependencias)** para `src/shared/utils.js` (dominios, URLs, timers, fechas) y opcionalmente el dedupe / transiciones Pomodoro. Encaja con la filosofía sin build del proyecto. ⚠️ Requiere destrabar antes `node`/`nvm` en el entorno local (el hook roto de `_load_nvm`). Detalle completo en Fase 5.
+Todo lo que exige Google para aprobar y publicar la extensión v1.0:
 
----
+### 1. Validación final en Chrome (QA previo al empaquetado)
+- [ ] **Probar instalación limpia en Chrome** (`chrome://extensions` → *Modo de desarrollador* → *Cargar descomprimida*).
+- [ ] **Probar flujos núcleo**:
+  - Colapsar ventana actual (`Alt+Shift+C`), archivar pestañas específicas, editar grupo e importar/exportar JSON y URLs.
+  - Temporizador Pomodoro y **Foco libre** (confirmar que al dormir el Service Worker la alarma y la notificación se disparan bien).
+  - Bloqueador de sitios (`x.com`, `instagram.com`) con *Solo durante Pomodoro* encendido y apagado.
+  - Drag & Drop de tareas en *Hoy*, *Metas y tareas* y *Proyectos*, + botón *Deshacer* al borrar.
+  - Sonido ambiente (*Lluvia*, *Mar*, *Biblioteca*, *Estática*, *Marrón*) y campana de fin de sesión.
+- [ ] **Revisar consola del Service Worker y del Tablero** en `chrome://extensions` para confirmar **0 errores** en runtime.
+- [ ] **Probar en pantalla chica y zoom 125%** (popup de `380px` y tablero sin scroll horizontal).
 
-## Fase 1 — Validación Local y QA Funcional (Prioridad Alta)
-
-- [ ] **Cargar la extensión en Chrome** (`chrome://extensions` → activar *Modo de desarrollador* → *Cargar descomprimida* → seleccionar la carpeta raíz `Organizate`).
-- [ ] **Probar el colapso de pestañas**: abrir 5+ sitios distintos, ejecutar *Colapsar pestañas* desde el popup, desde el tablero y con el atajo `Alt+Shift+C`; verificar que se agrupan según dominios y no cierra pestañas fijadas (*pinned*).
-- [ ] **Probar el temporizador Pomodoro**: iniciar un ciclo, cerrar el popup, esperar a que el Service Worker entre en reposo y confirmar que la alarma finaliza correctamente, dispara la notificación y suma el bloque completado.
-- [ ] **Probar el bloqueador de sitios**: activar el escudo, intentar entrar a `x.com` o `instagram.com`, validar la redirección a `src/blocked/blocked.html` y verificar el modo *Solo durante Pomodoro*.
-- [ ] **Probar el seguimiento de tiempo**: navegar entre 3–4 pestañas durante algunos minutos, cambiar de ventana y comprobar que los tiempos aparecen en la vista *Tiempo* agrupados por categoría.
-- [ ] **Probar en pantallas pequeñas y zoom 125%**: validar que el popup (`380px`) y el tablero responden sin desbordes ni scroll horizontal.
-
----
-
-## Fase 2 — Pulido de Producto y Experiencia de Usuario
-
-- [ ] **Configuración de Pomodoro editable en UI**: permitir al usuario cambiar la duración de enfoque / pausa corta / pausa larga (ej. 25/5/15 o 50/10/20) y activar/desactivar sonido al terminar.
-- [ ] **Edición de grupos existentes**: permitir renombrar grupos, editar sus dominios automáticos y cambiar su etiqueta de color sin recrearlos.
-
-### Mejoras al colapso y agrupación de pestañas (solicitadas por el usuario)
-
-- [x] **Selección ligera de pestañas antes de colapsar** ✅ *implementado*: botón *Seleccionar pestañas* en la vista *Pestañas y grupos* que abre un panel con checklist de las pestañas abiertas (las ya guardadas aparecen desmarcadas) + selector de destino (*Auto-agrupar* o un grupo concreto) + *Marcar todas / Ninguna*. Mensajes `LIST_OPEN_TABS` y `COLLAPSE_SELECTED` en el service worker.
-- [x] **Grupos colapsables tipo acordeón (chevron)** ✅ *implementado*: cada grupo en la vista *Pestañas y grupos* tiene una flechita para **expandir y contraer** su lista de pestañas. El estado contraído por grupo se recuerda en `localStorage` (`organizate_collapsed_groups`). Ícono `chevron` nuevo en `src/shared/icons.js`.
-- [x] **Descartar pestañas duplicadas al colapsar** ✅ *implementado*: `collapseCurrentWindowTabs` ahora deduplica a nivel **global** — si la URL ya está guardada en cualquier grupo (o repetida dentro del mismo colapso), se omite. El resultado informa cuántas se guardaron y cuántas se omitieron por duplicadas (toast en tablero y popup).
-- [ ] **Importar y exportar datos (JSON)**: botón de respaldo y restauración local para que el usuario nunca pierda sus grupos, favoritos o metas al cambiar de equipo.
-- [ ] **Preferencia de Nueva Pestaña (New Tab)**: evaluar si mantener `chrome_url_overrides.newtab` por defecto o ofrecer una página de bienvenida (*onboarding*) en la primera instalación que explique cómo funciona.
-- [ ] **Internacionalización (`_locales/`)**: extraer textos a `_locales/es/messages.json` y `_locales/en/messages.json` para ampliar el alcance en Chrome Web Store.
-- [x] **Modo oscuro (Dark Mode)** ⭐ ✅ *implementado*: preferencia de tema (*Sistema / Claro / Oscuro*) con paleta oscura cálida en `src/shared/tokens.css` (tokens redefinidos bajo `prefers-color-scheme: dark` y override manual `data-theme`). Selector segmentado en el tablero (barra lateral) y en el popup; preferencia guardada en `localStorage` y aplicada sin parpadeo vía `src/shared/theme-init.js`. La pantalla de pausa también respeta el tema.
-- [ ] **Sincronización opcional (`chrome.storage.sync`)**: evaluar sincronizar favoritos, sitios bloqueados y metas ligeras entre dispositivos manteniendo `timeTracking` en `storage.local` (límite de cuota).
-
----
-
-## Fase 3 — Seguridad, Privacidad y Cumplimiento de Políticas
-
-- [ ] **Publicar una Política de Privacidad pública** (por ejemplo vía GitHub Pages en `docs/privacy.html` o dominio propio):
-  - Declarar explícitamente que **todos los datos permanecen en el navegador del usuario** (`chrome.storage.local`) y no se envían a servidores externos ni a terceros.
-- [ ] **Preparar la justificación exacta de permisos para la revisión de Google**:
-  - `storage`: guardar grupos de pestañas, tareas, metas, favoritos y métricas locales.
-  - `tabs`: leer y cerrar pestañas al colapsarlas, restaurar grupos y medir tiempo en la pestaña activa.
-  - `alarms`: ejecutar el temporizador Pomodoro y el guardado periódico de tiempo sin procesos activos permanentes.
-  - `declarativeNetRequest`: redirigir dominios bloqueados elegidos por el usuario hacia la pantalla de pausa.
-  - `notifications`: avisar al finalizar un bloque Pomodoro o descanso.
+### 2. Privacidad, Políticas y Permisos (clave para pasar revisión)
+- [ ] **Publicar una Política de Privacidad con URL pública** (requisito obligatorio porque la extensión usa `tabs` y `host_permissions`):
+  - Crear `docs/privacy.html` (o página en GitHub Pages / dominio propio) accesible por HTTPS.
+  - Declarar explícitamente que **100% de los datos se guardan localmente en el navegador (`chrome.storage.local` y `localStorage`)**, que no hay servidores externos, ni analítica, ni rastreo, ni venta de datos.
+- [ ] **Auditoría rápida de cumplimiento (CSP & Seguridad)**:
+  - Confirmar que no existan `eval`, scripts externos, `innerHTML` sin `escapeHtml`, ni `console.log` con URLs del usuario.
+  - Revisar que `manifest.json` declare solo permisos realmente usados (`storage`, `tabs`, `alarms`, `declarativeNetRequest`, `notifications`, `favicon`, `<all_urls>`).
+- [ ] **Preparar las justificaciones exactas para el formulario de revisión de Google**:
+  - **Propósito único (*Single Purpose*)**: *"Espacio local de productividad en Nueva Pestaña para enfocar la atención: gestiona pestañas en grupos, temporizador de enfoque, tareas por proyecto y bloqueo de distracciones."*
+  - `storage`: guardar grupos de pestañas, proyectos, tareas, metas, favoritos, ajustes de sonido y métricas locales.
+  - `tabs`: leer y cerrar pestañas al colapsarlas/archivarlas, restaurar grupos y medir tiempo local en la pestaña activa.
+  - `alarms`: ejecutar el temporizador Pomodoro / Foco libre y el guardado periódico de tiempo sin procesos permanentes.
+  - `declarativeNetRequest`: redirigir dominios bloqueados configurados por el usuario hacia la pantalla local de pausa (`src/blocked/blocked.html`).
+  - `notifications`: avisar al finalizar un bloque de enfoque, foco libre o descanso.
   - `favicon`: mostrar íconos locales de sitios guardados sin llamadas a terceros.
-  - `host_permissions` (`<all_urls>`): requerido por `declarativeNetRequest` para redirigir a `src/blocked/blocked.html`.
-- [ ] **Evaluar optimización de permisos**: si Google solicita reducir `host_permissions`, migrar a `optional_host_permissions` solicitando acceso al activar el bloqueador, o usar reglas de acción `block` cuando no haya permiso de redirección.
-- [ ] **Auditoría de seguridad**: confirmar que no existan `eval`, scripts remotos, `innerHTML` sin `escapeHtml`, ni fugas de URLs privadas en logs.
+  - `host_permissions` (`<all_urls>`): requerido por `declarativeNetRequest` para redirigir cualquier dominio que el usuario agregue a su lista de bloqueo hacia `src/blocked/blocked.html`.
+  - *(Plan B si Google pide acotar `<all_urls>`)*: migrar a `optional_host_permissions` solicitando acceso al encender el bloqueador, o usar acción `block` si no se otorga redirección.
 
----
+### 3. Assets y Ficha de la Chrome Web Store
+- [ ] **Ícono de tienda**: `128×128` PNG (ya existe en `assets/icons/icon-128.png`; verificar que se vea nítido sobre fondo claro y oscuro).
+- [ ] **Capturas de pantalla obligatorias** (mínimo 1, ideal 5 en **`1280×800` PNG o JPEG, sin transparencia / 24-bit**):
+  1. Vista *Hoy* (Pomodoro / Foco libre + Sonido ambiente + Tareas con Drag & Drop + Favoritos).
+  2. Vista *Proyectos* (barra lateral con proyectos + tareas con prioridad y deadline).
+  3. Vista *Pestañas y grupos* (grupos colapsables organizados + importar/exportar).
+  4. Vista *Tiempo* (métricas por grupo + configuración Pomodoro y Foco libre).
+  5. Popup rápido + pantalla minimalista de *Sitio en pausa* (modo claro y/o oscuro).
+- [ ] **Small Promo Tile** (recomendado para aparecer destacada): **`440×280` PNG** sin transparencia.
+- [ ] **Marquee Promo Tile** (opcional): `1400×560` PNG.
+- [ ] **Textos de la ficha**:
+  - **Nombre**: `Organizate` (o `Organizate — Enfoque, Pestañas y Tareas`).
+  - **Resumen corto** (máx. 132 caracteres, coincide con `manifest.json` `"description"`).
+  - **Descripción detallada**: clara, con beneficios concretos (100% local y privado, sin cuentas, sin suscripciones).
+  - **Categoría**: *Productividad* (*Workflow & Planning*).
+  - **Idioma principal**: Español.
+- [ ] **Datos del desarrollador**:
+  - Correo electrónico de soporte verificado.
+  - URL de soporte / repositorio / landing (y URL pública de la Política de Privacidad).
 
-## Fase 4 — Assets de Marca y Ficha de Chrome Web Store
-
-- [ ] **Capturas de pantalla de la tienda** (mínimo 3, idealmente 5, en `1280×800` PNG sin transparencias):
-  1. Vista *Hoy* (Prioridad diaria + Pomodoro + Favoritos).
-  2. Vista *Pestañas y grupos* con varios grupos organizados.
-  3. Vista *Metas y tareas* mostrando progreso real.
-  4. Vista *Tiempo por grupo* con datos realistas de un día laboral.
-  5. Popup rápido + pantalla minimalista de *Sitio en pausa*.
-- [ ] **Imágenes promocionales**:
-  - Small promo tile: `440×280` PNG.
-  - Marquee promo tile (opcional): `1400×560` PNG.
-- [ ] **Copy de la ficha de Chrome Web Store** (título, resumen de 132 caracteres, descripción estructurada con casos de uso claros y sin relleno).
-- [ ] **Definir correo de soporte y URL de repositorio / landing** para el perfil de desarrollador.
-
----
-
-## Fase 5 — Testing, Automatización y Empaquetado
-
-- [ ] **Pruebas unitarias** (Vitest / Node test runner) para `src/shared/utils.js`, normalización de dominios, cálculo de tiempo y transiciones del estado Pomodoro.
-- [ ] **Pruebas end-to-end (Playwright con Chromium)**: cargar la extensión desempaquetada y validar flujos críticos (crear meta, añadir tarea, bloquear sitio, colapsar pestañas).
-- [ ] **Generar build limpio de producción**:
+### 4. Empaquetado limpio (.zip)
+- [ ] Actualizar `Changelog.md` y confirmar versión `1.0.0` en `manifest.json`.
+- [ ] Generar el paquete limpio de producción:
   ```bash
   python3 scripts/package.py
   ```
-  Verificar que el `.zip` generado en `dist/` **NO** contenga `.git`, `TASK.md`, `DESIGN.md`, `scripts/`, `README.md` ni archivos temporales.
-- [ ] **Configurar GitHub Actions (CI)**: validar JSON del `manifest.json`, sintaxis JS, tests y generar el artefacto `.zip` automáticamente al crear un tag `v*.*.*`.
+- [ ] Verificar el contenido del `.zip` en `dist/organizate-v1.0.0.zip`:
+  - Debe incluir `manifest.json`, `assets/icons/*.png` y `src/`.
+  - **NO** debe incluir `.git`, `TASK.md`, `DESIGN.md`, `README.md`, `scripts/`, `.DS_Store` ni archivos temporales.
+- [ ] Probar instalando el `.zip` descomprimido en un perfil limpio de Chrome para confirmar que no falta ningún archivo.
+
+### 5. Registro y Publicación en Chrome Web Store Developer Dashboard
+- [ ] **Crear cuenta de desarrollador** en `https://chrome.google.com/webstore/devconsole` (pago único de **USD $5** + verificación en 2 pasos en la cuenta de Google).
+- [ ] **Verificar correo de contacto** en la pestaña *Cuenta* del Developer Dashboard.
+- [ ] **Subir `dist/organizate-v1.0.0.zip`** como nuevo elemento.
+- [ ] **Completar la pestaña *Prácticas de privacidad***:
+  - Indicar propósito único, justificar cada permiso (copiar bloque de la sección 2), pegar la URL de la Política de Privacidad y marcar las certificaciones de que no se recopilan ni venden datos.
+- [ ] **Primer despliegue recomendado (*No listado / Unlisted*)**: publicar primero como *No listado* y probar instalación real desde la tienda en 2–3 navegadores antes de pasar a *Público*.
+- [ ] **Enviar a revisión pública**: suele demorar entre **24 horas y 5 días hábiles** (las extensiones con `<all_urls>` y `newtab` override suelen pasar revisión manual).
 
 ---
 
-## Fase 6 — Publicación y Post-lanzamiento
+## Backlog opcional (Post-lanzamiento v1.1+)
 
-- [ ] **Registrar cuenta de Chrome Web Store Developer** (pago único de USD $5 en `chrome.google.com/webstore/devconsole`).
-- [ ] **Subir versión `1.0.0` como *No listada (Unlisted)*** primero y probar instalación real desde la tienda con 3–5 usuarios beta.
-- [ ] **Completar cuestionario de prácticas de privacidad** en el Developer Dashboard (confirmar que no se recolectan ni venden datos).
-- [ ] **Enviar a revisión pública** (suele tomar entre 24 horas y 5 días hábiles; las extensiones con `<all_urls>` pasan revisión manual más detallada).
-- [ ] **Monitoreo post-lanzamiento**:
-  - Revisar comentarios y reportes de bugs en la tienda.
-  - Mantener `Changelog.md` actualizado en cada versión (`1.0.1`, `1.1.0`, etc.).
-  - Priorizar mejoras v1.1 según uso real (ej. sincronización, estadísticas semanales exportables, notas rápidas por grupo).
+Mejoras que **NO bloquean** la publicación v1.0, pero aportan valor después de lanzar:
+
+- [ ] **Suite de tests unitarios liviana** (`node:test`, cero dependencias) para `src/shared/utils.js` (URLs, timers `HH:MM:SS`, deadlines, parser OneTab/Markdown) y lógica de deduplicación.
+- [ ] **Pruebas end-to-end (Playwright con Chromium)** sobre los flujos críticos.
+- [ ] **GitHub Actions (CI)** para validar `manifest.json`, `node --check`, tests y generar el `.zip` al etiquetar `v*.*.*`.
+- [ ] **Internacionalización (`_locales/`)**: soporte Español + Inglés (`es` / `en`) para ampliar alcance en la tienda.
+- [ ] **Onboarding ligero en primera instalación**: breve bienvenida explicando el override de Nueva Pestaña y atajos (`Alt+Shift+C`, `Alt+Shift+P`).
+- [ ] **Sincronización opcional (`chrome.storage.sync`)**: evaluar sincronizar favoritos, bloqueados y proyectos ligeros entre equipos.
+- [ ] **Estadísticas exportables y notas rápidas por grupo** según uso real tras el lanzamiento.

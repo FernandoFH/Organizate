@@ -1,8 +1,10 @@
 import { getState, sendRuntimeMessage, subscribeState, updateState } from "../shared/storage.js";
 import { icon } from "../shared/icons.js";
+import { ambientAudio, SOUNDSCAPES } from "../shared/ambient-audio.js";
 import {
   escapeHtml,
   extractDomain,
+  formatDueDate,
   formatDuration,
   formatFriendlyDate,
   formatTimer,
@@ -10,18 +12,35 @@ import {
   getGreeting,
   getLastNDaysKeys,
   getTodayKey,
+  isValidWebUrl,
   normalizeUrl,
+  parseUrlList,
   uid,
 } from "../shared/utils.js";
 
-const VIEWS = ["today", "tabs", "tasks", "time", "shield"];
+const VIEWS = ["today", "tabs", "tasks", "time", "shield", "project"];
+
+const PRIORITY_META = {
+  high: { label: "Alta", badgeClass: "badge-clay", rank: 0, next: "low" },
+  medium: { label: "Media", badgeClass: "badge-ochre", rank: 1, next: "high" },
+  low: { label: "Baja", badgeClass: "badge-neutral", rank: 2, next: "medium" },
+};
 
 let currentState = null;
 let activeView = "today";
+let activeProjectId = null;
+let todayTaskTab = "pending";
 let taskFilter = "all";
+let projectTaskFilter = "all";
+let projectTaskSort = "manual";
 let timeRange = "today";
 let tabSearchQuery = "";
 let toastTimer = null;
+let prevPomoSnapshot = null;
+let pendingImportFileData = null;
+let editingGroupId = null;
+let confirmReplaceTimer = null;
+let awaitingReplaceConfirm = false;
 
 const COLLAPSED_GROUPS_KEY = "organizate_collapsed_groups";
 
@@ -48,12 +67,42 @@ let collapsedGroups = loadCollapsedGroups();
 /*  Helpers                                                                   */
 /* -------------------------------------------------------------------------- */
 
-function showToast(msg) {
+function isFocusMode(mode) {
+  return mode === "focus" || mode === "freeFocus";
+}
+
+function getModeMinutes(p, mode = p.mode) {
+  if (mode === "shortBreak") return p.shortBreakMinutes || 5;
+  if (mode === "longBreak") return p.longBreakMinutes || 15;
+  if (mode === "freeFocus") return p.freeFocusMinutes || 120;
+  return p.focusMinutes || 25;
+}
+
+function showToast(msg, { onUndo = null, undoLabel = "Deshacer", duration = null } = {}) {
   const toast = document.getElementById("toast");
-  toast.textContent = msg;
-  toast.classList.add("visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("visible"), 2200);
+  toast.innerHTML = "";
+
+  const textSpan = document.createElement("span");
+  textSpan.textContent = msg;
+  toast.appendChild(textSpan);
+
+  if (typeof onUndo === "function") {
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "toast-action";
+    undoBtn.textContent = undoLabel;
+    undoBtn.addEventListener("click", async () => {
+      clearTimeout(toastTimer);
+      toast.classList.remove("visible");
+      await onUndo();
+    });
+    toast.appendChild(undoBtn);
+  }
+
+  toast.classList.add("visible");
+  const ms = duration ?? (onUndo ? 5000 : 2200);
+  toastTimer = setTimeout(() => toast.classList.remove("visible"), ms);
 }
 
 function collapseResultToast(res) {
@@ -96,13 +145,21 @@ function bindThemeSwitch() {
   });
 }
 
+function toggleCollapsibleCard(card, forceOpen = null) {
+  if (!card) return false;
+  const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : card.classList.contains("is-collapsed");
+  card.classList.toggle("is-collapsed", !shouldOpen);
+  const btn = card.querySelector(".js-collapsible-toggle");
+  if (btn) btn.setAttribute("aria-expanded", String(shouldOpen));
+  return shouldOpen;
+}
+
 function bindTabPicker() {
-  const panel = document.getElementById("select-tabs-panel");
+  const card = document.getElementById("card-select-tabs");
   const listEl = document.getElementById("open-tabs-list");
   const groupSelect = document.getElementById("select-tabs-group");
   const toggleBtn = document.getElementById("btn-toggle-select-tabs");
-  const newGroupForm = document.getElementById("form-new-group");
-  if (!panel || !listEl || !groupSelect || !toggleBtn) return;
+  if (!card || !listEl || !groupSelect || !toggleBtn) return;
 
   const renderList = (openTabs) => {
     if (!openTabs.length) {
@@ -127,16 +184,18 @@ function bindTabPicker() {
 
   const populateGroups = () => {
     const groups = currentState?.groups || [];
+    const prev = groupSelect.value;
     groupSelect.innerHTML =
       `<option value="__auto__">Auto-agrupar por dominio</option>` +
       groups.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join("");
+    if (prev === "__auto__" || groups.some((g) => g.id === prev)) {
+      groupSelect.value = prev;
+    }
   };
 
-  const openPanel = async () => {
-    if (newGroupForm) newGroupForm.hidden = true;
+  const loadOpenTabs = async () => {
     populateGroups();
     listEl.innerHTML = `<li class="empty-state">Cargando pestañas abiertas…</li>`;
-    panel.hidden = false;
     const res = await sendRuntimeMessage({ type: "LIST_OPEN_TABS" });
     if (!res?.ok) {
       listEl.innerHTML = `<li class="empty-state">Disponible al cargar la extensión en Chrome.</li>`;
@@ -146,28 +205,26 @@ function bindTabPicker() {
   };
 
   toggleBtn.addEventListener("click", () => {
-    if (panel.hidden) openPanel();
-    else panel.hidden = true;
+    const opened = toggleCollapsibleCard(card);
+    if (opened) loadOpenTabs();
   });
 
-  document.getElementById("btn-cancel-select-tabs").addEventListener("click", () => {
-    panel.hidden = true;
-  });
+  document.getElementById("btn-refresh-open-tabs")?.addEventListener("click", loadOpenTabs);
 
-  document.getElementById("btn-select-all-tabs").addEventListener("click", () => {
+  document.getElementById("btn-select-all-tabs")?.addEventListener("click", () => {
     listEl.querySelectorAll(".tab-pick").forEach((cb) => (cb.checked = true));
   });
 
-  document.getElementById("btn-select-none-tabs").addEventListener("click", () => {
+  document.getElementById("btn-select-none-tabs")?.addEventListener("click", () => {
     listEl.querySelectorAll(".tab-pick").forEach((cb) => (cb.checked = false));
   });
 
-  document.getElementById("btn-save-selected-tabs").addEventListener("click", async () => {
+  document.getElementById("btn-save-selected-tabs")?.addEventListener("click", async () => {
     const ids = [...listEl.querySelectorAll(".tab-pick:checked")]
       .map((cb) => Number(cb.dataset.tabId))
       .filter((n) => Number.isFinite(n));
     if (!ids.length) {
-      showToast("Marcá al menos una pestaña");
+      showToast("Selecciona al menos una pestaña");
       return;
     }
     const choice = groupSelect.value;
@@ -176,7 +233,7 @@ function bindTabPicker() {
         ? { type: "COLLAPSE_SELECTED", tabIds: ids, autoGroup: true }
         : { type: "COLLAPSE_SELECTED", tabIds: ids, targetGroupId: choice, autoGroup: false };
     const res = await sendRuntimeMessage(payload);
-    panel.hidden = true;
+    toggleCollapsibleCard(card, false);
     if (res?.ok) {
       collapseResultToast(res);
       setView("tabs");
@@ -193,16 +250,19 @@ function computeRemainingSeconds(pomodoro) {
   return pomodoro.remainingSeconds;
 }
 
-function setView(viewName) {
+function setView(viewName, projectId = null) {
   const next = VIEWS.includes(viewName) ? viewName : "today";
   activeView = next;
+  if (next === "project") {
+    activeProjectId = projectId || activeProjectId;
+  }
 
   VIEWS.forEach((name) => {
     const sec = document.getElementById(`view-${name}`);
     if (sec) sec.hidden = name !== next;
   });
 
-  document.querySelectorAll(".nav-item").forEach((btn) => {
+  document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
     if (btn.dataset.view === next) {
       btn.setAttribute("aria-current", "page");
     } else {
@@ -210,8 +270,21 @@ function setView(viewName) {
     }
   });
 
-  if (window.location.hash !== `#${next}`) {
-    history.replaceState(null, "", `#${next}`);
+  document.querySelectorAll(".project-nav-item").forEach((btn) => {
+    if (next === "project" && btn.dataset.projectId === activeProjectId) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+
+  const targetHash = next === "project" && activeProjectId ? `#project/${activeProjectId}` : `#${next}`;
+  if (window.location.hash !== targetHash) {
+    history.replaceState(null, "", targetHash);
+  }
+
+  if (next === "project" && currentState) {
+    renderProjectView(currentState);
   }
 
   if (next === "time") {
@@ -219,6 +292,95 @@ function setView(viewName) {
       if (currentState) renderTimeView(currentState);
     });
   }
+}
+
+function openProject(projectId) {
+  if (!projectId) return;
+  const editForm = document.getElementById("form-edit-project");
+  if (editForm) editForm.hidden = true;
+  setView("project", projectId);
+}
+
+function getPriorityMeta(priority) {
+  return PRIORITY_META[priority] || PRIORITY_META.medium;
+}
+
+function renderTaskMetaControls(task) {
+  const pMeta = getPriorityMeta(task.priority);
+  const dueInfo = formatDueDate(task.dueDate);
+  const dueClass = !dueInfo
+    ? "is-empty"
+    : !task.completed && dueInfo.status === "overdue"
+    ? "is-overdue"
+    : !task.completed && dueInfo.status === "today"
+    ? "is-today"
+    : "";
+  const dueLabel = dueInfo ? dueInfo.label : "Fecha";
+
+  return `
+    <div class="task-meta-group">
+      <button class="badge ${pMeta.badgeClass} priority-pill js-cycle-priority" type="button" title="Cambiar prioridad (${pMeta.label})">${pMeta.label}</button>
+      <span class="due-pill-wrap" title="${task.dueDate ? `Fecha límite: ${escapeHtml(task.dueDate)}` : "Añadir fecha límite"}">
+        <span class="due-pill font-mono ${dueClass}">${icon("calendar")}<span>${escapeHtml(dueLabel)}</span></span>
+        <input class="due-date-overlay js-task-due-input" type="date" value="${escapeHtml(task.dueDate || "")}" aria-label="Fecha límite" />
+      </span>
+    </div>
+  `;
+}
+
+function renderTaskRow(task, state, { showProject = false, showGoal = false, compact = false, draggable = true } = {}) {
+  const project = showProject && task.projectId ? state.projects.find((p) => p.id === task.projectId) : null;
+  const linkedGoal = showGoal && task.goalId ? state.goals.find((g) => g.id === task.goalId) : null;
+
+  const subParts = [];
+  if (project) {
+    subParts.push(
+      `<button class="task-project-tag js-jump-project" data-project-id="${escapeHtml(project.id)}" type="button"><span class="project-dot dot-${escapeHtml(project.color || "sage")}"></span><span>${escapeHtml(project.name)}</span></button>`
+    );
+  }
+  if (linkedGoal) {
+    subParts.push(`<span class="list-row-sub">Meta: ${escapeHtml(linkedGoal.title)}</span>`);
+  }
+
+  const subHtml = subParts.length ? `<div class="task-sub-line">${subParts.join("")}</div>` : "";
+  const metaHtml = compact ? renderCompactTaskMeta(task) : renderTaskMetaControls(task);
+  const dragAttr = draggable ? 'draggable="true"' : "";
+  const handleHtml = draggable
+    ? `<span class="drag-handle" aria-hidden="true" title="Arrastra para priorizar">${icon("grip")}</span>`
+    : "";
+
+  return `
+    <li class="list-row" data-task-id="${escapeHtml(task.id)}" ${dragAttr}>
+      ${handleHtml}
+      <button class="check-btn js-toggle-task" role="checkbox" aria-checked="${task.completed}" type="button" aria-label="Completar tarea">
+        ${task.completed ? icon("check") : ""}
+      </button>
+      <div class="list-row-main">
+        <span class="list-row-title ${task.completed ? "done" : ""}">${escapeHtml(task.title)}</span>
+        ${subHtml}
+      </div>
+      ${metaHtml}
+      <button class="btn btn-icon btn-danger-ghost js-delete-task" type="button" aria-label="Eliminar tarea">${icon(compact ? "close" : "trash")}</button>
+    </li>
+  `;
+}
+
+function renderCompactTaskMeta(task) {
+  const parts = [];
+  if (task.priority === "high") {
+    parts.push(`<span class="badge badge-clay">Alta</span>`);
+  }
+  const dueInfo = formatDueDate(task.dueDate);
+  if (dueInfo) {
+    const cls =
+      !task.completed && dueInfo.status === "overdue"
+        ? "is-overdue"
+        : !task.completed && dueInfo.status === "today"
+        ? "is-today"
+        : "";
+    parts.push(`<span class="due-pill font-mono ${cls}">${escapeHtml(dueInfo.label)}</span>`);
+  }
+  return parts.length ? `<div class="task-meta-group">${parts.join("")}</div>` : "";
 }
 
 function updateLiveClock() {
@@ -240,6 +402,71 @@ function updateLiveClock() {
 /*  Renderers                                                                 */
 /* -------------------------------------------------------------------------- */
 
+function getActiveSoundsSummary(soundSettings) {
+  const activeIds = soundSettings?.activeSounds || [];
+  const activeLabels = SOUNDSCAPES.filter((s) => activeIds.includes(s.id)).map((s) => s.label);
+  if (activeLabels.length === 0) return "Silencio";
+  if (activeLabels.length === 1) return activeLabels[0];
+  return `${activeLabels[0]} +${activeLabels.length - 1}`;
+}
+
+function renderSoundUI(state) {
+  const ss = state?.soundSettings || { volume: 0.45, activeSounds: ["rain"], syncWithPomodoro: false, chimeOnComplete: true };
+  const activeSet = new Set(ss.activeSounds || []);
+  const playing = ambientAudio.isPlaying;
+  const pct = Math.round((ss.volume ?? 0.45) * 100);
+
+  // Sync audio engine state
+  ambientAudio.setVolume(ss.volume ?? 0.45);
+  ambientAudio.setActiveSounds(ss.activeSounds || []);
+
+  // Sound grid pills
+  const grid = document.getElementById("sound-grid");
+  if (grid) {
+    grid.innerHTML = SOUNDSCAPES.map(
+      (s) => `
+      <button class="sound-pill js-toggle-sound" data-sound-id="${escapeHtml(s.id)}" aria-pressed="${activeSet.has(s.id)}" type="button" title="${escapeHtml(s.hint)}">
+        ${icon(s.icon)}
+        <span>${escapeHtml(s.label)}</span>
+      </button>
+    `
+    ).join("");
+  }
+
+  // Status chip & quick button
+  const chip = document.getElementById("sound-status-chip");
+  if (chip) {
+    chip.textContent = playing ? `${getActiveSoundsSummary(ss)} · ${pct}%` : "Silencio";
+    chip.classList.toggle("is-playing", playing);
+  }
+
+  const quickIcon = document.getElementById("sound-quick-icon");
+  const quickLabel = document.getElementById("sound-quick-label");
+  if (quickIcon) quickIcon.innerHTML = icon(playing ? "pause" : "play");
+  if (quickLabel) quickLabel.textContent = playing ? "Pausar" : "Escuchar";
+
+  const volRange = document.getElementById("sound-volume-range");
+  const volVal = document.getElementById("sound-volume-value");
+  if (volRange && document.activeElement !== volRange) volRange.value = String(pct);
+  if (volVal) volVal.textContent = `${pct}%`;
+
+  const syncSw = document.getElementById("switch-sound-sync");
+  if (syncSw) syncSw.setAttribute("aria-checked", String(Boolean(ss.syncWithPomodoro)));
+
+  const chimeSw = document.getElementById("switch-pomo-chime");
+  if (chimeSw) chimeSw.setAttribute("aria-checked", String(ss.chimeOnComplete !== false));
+
+  // Sidebar live sound pill
+  const sidePill = document.getElementById("sidebar-sound-pill");
+  const sideLabel = document.getElementById("sidebar-sound-label");
+  if (sidePill && sideLabel) {
+    sidePill.hidden = !playing;
+    if (playing) {
+      sideLabel.textContent = getActiveSoundsSummary(ss);
+    }
+  }
+}
+
 function renderSidebar(state) {
   const savedTabsTotal = state.groups.reduce((acc, g) => acc + (g.tabs?.length || 0), 0);
   const pendingTasksTotal = state.tasks.filter((t) => !t.completed).length;
@@ -247,10 +474,46 @@ function renderSidebar(state) {
   document.getElementById("nav-tabs-count").textContent = String(savedTabsTotal);
   document.getElementById("nav-tasks-count").textContent = String(pendingTasksTotal);
 
+  // Projects list in sidebar
+  const projList = document.getElementById("sidebar-projects-list");
+  if (projList) {
+    const projects = state.projects || [];
+    if (projects.length === 0) {
+      projList.innerHTML = `<li><button class="project-empty-btn js-open-new-project" type="button">${icon("plus")}<span>Nuevo proyecto</span></button></li>`;
+    } else {
+      projList.innerHTML = projects
+        .map((proj) => {
+          const count = state.tasks.filter((t) => t.projectId === proj.id && !t.completed).length;
+          const isCurrent = activeView === "project" && activeProjectId === proj.id;
+          return `
+            <li>
+              <button class="nav-item project-nav-item" data-project-id="${escapeHtml(proj.id)}" ${
+                isCurrent ? 'aria-current="page"' : ""
+              } type="button">
+                <span class="project-dot dot-${escapeHtml(proj.color || "sage")}"></span>
+                <span class="project-nav-name">${escapeHtml(proj.name)}</span>
+                <span class="nav-count font-mono">${count}</span>
+              </button>
+            </li>
+          `;
+        })
+        .join("");
+    }
+  }
+
   const pill = document.getElementById("sidebar-pomo-pill");
+  const pillBadge = document.getElementById("sidebar-pomo-badge");
   const pillTime = document.getElementById("sidebar-pomo-time");
   if (state.pomodoro.status === "running") {
     pill.hidden = false;
+    if (pillBadge) {
+      pillBadge.textContent =
+        state.pomodoro.mode === "freeFocus"
+          ? "Foco libre"
+          : state.pomodoro.mode === "focus"
+          ? "Enfoque"
+          : "Pausa";
+    }
     pillTime.textContent = formatTimer(computeRemainingSeconds(state.pomodoro));
   } else {
     pill.hidden = true;
@@ -258,48 +521,85 @@ function renderSidebar(state) {
 }
 
 function renderTodayView(state) {
-  // Daily Goal
-  const goalInput = document.getElementById("dash-daily-goal");
-  const goalBtn = document.getElementById("dash-toggle-goal");
-  if (document.activeElement !== goalInput) {
-    goalInput.value = state.dailyGoal.text || "";
-  }
-  goalInput.classList.toggle("done", Boolean(state.dailyGoal.completed && state.dailyGoal.text));
-  goalBtn.setAttribute("aria-checked", String(Boolean(state.dailyGoal.completed)));
-  goalBtn.innerHTML = state.dailyGoal.completed ? icon("check") : "";
-
-  // Pomodoro
+  // Pomodoro / Free Focus clock
   const { pomodoro } = state;
+  const isFree = pomodoro.mode === "freeFocus";
   document.querySelectorAll("#view-today .mode-tab").forEach((btn) => {
     btn.setAttribute("aria-selected", String(btn.dataset.mode === pomodoro.mode));
   });
   document.getElementById("dash-pomo-sessions").textContent = `${pomodoro.completedSessionsToday} bloques`;
-  document.getElementById("dash-pomo-display").textContent = formatTimer(computeRemainingSeconds(pomodoro));
+  const formattedClock = formatTimer(computeRemainingSeconds(pomodoro));
+  const clockEl = document.getElementById("dash-pomo-display");
+  clockEl.textContent = formattedClock;
+  clockEl.classList.toggle("is-long", formattedClock.length > 5);
+
+  const freeStrip = document.getElementById("free-focus-strip");
+  if (freeStrip) {
+    freeStrip.hidden = !isFree || pomodoro.status === "running";
+    const curFree = pomodoro.freeFocusMinutes || 120;
+    freeStrip.querySelectorAll(".js-free-preset").forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.dataset.minutes) === curFree);
+    });
+  }
 
   const running = pomodoro.status === "running";
   document.getElementById("dash-pomo-icon").innerHTML = icon(running ? "pause" : "play");
-  document.getElementById("dash-pomo-label").textContent = running ? "Pausar" : "Iniciar enfoque";
+  document.getElementById("dash-pomo-label").textContent = running
+    ? "Pausar"
+    : isFree
+    ? "Iniciar foco libre"
+    : pomodoro.mode === "focus"
+    ? "Iniciar enfoque"
+    : "Iniciar pausa";
 
   const quickBlocker = document.getElementById("dash-quick-blocker");
   quickBlocker.setAttribute("aria-checked", String(state.blockerSettings.enabled));
 
-  // Pending Tasks (max 5 on Home)
+  // Sync inline clock editor panes & inputs when not focused
+  const panePomo = document.getElementById("inline-edit-pomodoro");
+  const paneFree = document.getElementById("inline-edit-free");
+  if (panePomo) panePomo.hidden = isFree;
+  if (paneFree) paneFree.hidden = !isFree;
+
+  const inFocus = document.getElementById("inline-pomo-focus");
+  const inShort = document.getElementById("inline-pomo-short");
+  const inLong = document.getElementById("inline-pomo-long");
+  if (inFocus && document.activeElement !== inFocus) inFocus.value = String(pomodoro.focusMinutes || 25);
+  if (inShort && document.activeElement !== inShort) inShort.value = String(pomodoro.shortBreakMinutes || 5);
+  if (inLong && document.activeElement !== inLong) inLong.value = String(pomodoro.longBreakMinutes || 15);
+
+  const freeTotal = pomodoro.freeFocusMinutes || 120;
+  const inFreeH = document.getElementById("inline-free-hours");
+  const inFreeM = document.getElementById("inline-free-mins");
+  if (inFreeH && document.activeElement !== inFreeH) inFreeH.value = String(Math.floor(freeTotal / 60));
+  if (inFreeM && document.activeElement !== inFreeM) inFreeM.value = String(freeTotal % 60);
+
+  // Tasks on Home (respects manual drag-and-drop priority order, with Pendientes / Cumplidas tabs)
+  const pendingTasks = state.tasks.filter((t) => !t.completed);
+  const doneTasks = state.tasks.filter((t) => t.completed);
+
+  const pendingCountEl = document.getElementById("today-pending-count");
+  const doneCountEl = document.getElementById("today-done-count");
+  if (pendingCountEl) pendingCountEl.textContent = String(pendingTasks.length);
+  if (doneCountEl) doneCountEl.textContent = String(doneTasks.length);
+
   const taskList = document.getElementById("today-task-list");
-  const pending = state.tasks.filter((t) => !t.completed).slice(0, 5);
-  if (pending.length === 0) {
-    taskList.innerHTML = `<li class="empty-state"><strong>Todo al día</strong>Añade una nueva tarea para comenzar.</li>`;
+  const shown = todayTaskTab === "done" ? doneTasks : pendingTasks;
+
+  if (shown.length === 0) {
+    taskList.innerHTML =
+      todayTaskTab === "done"
+        ? `<li class="empty-state"><strong>Aún sin tareas cumplidas</strong>Cuando marques una tarea aparecerá aquí.</li>`
+        : `<li class="empty-state"><strong>Todo al día</strong>Añade una nueva tarea y arrástrala para priorizar.</li>`;
   } else {
-    taskList.innerHTML = pending
-      .map(
-        (task) => `
-        <li class="list-row" data-task-id="${escapeHtml(task.id)}">
-          <button class="check-btn js-toggle-task" role="checkbox" aria-checked="false" type="button" aria-label="Completar tarea"></button>
-          <div class="list-row-main">
-            <span class="list-row-title">${escapeHtml(task.title)}</span>
-          </div>
-          <button class="btn btn-icon btn-danger-ghost js-delete-task" type="button" aria-label="Eliminar tarea">${icon("close")}</button>
-        </li>
-      `
+    taskList.innerHTML = shown
+      .map((task) =>
+        renderTaskRow(task, state, {
+          showProject: true,
+          showGoal: false,
+          compact: true,
+          draggable: todayTaskTab === "pending",
+        })
       )
       .join("");
   }
@@ -377,7 +677,47 @@ function renderTabsView(state) {
               )
               .join("")}</ul>`;
 
-      const isCollapsed = collapsedGroups.has(group.id);
+      const isCollapsed = collapsedGroups.has(group.id) && editingGroupId !== group.id;
+      const isEditing = editingGroupId === group.id;
+      const colorOptions = [
+        ["slate", "Azul pizarra"],
+        ["sage", "Verde salvia"],
+        ["ochre", "Ocre cálido"],
+        ["lavender", "Lavanda"],
+        ["clay", "Arcilla"],
+      ]
+        .map(
+          ([val, label]) =>
+            `<option value="${val}" ${(group.color || "slate") === val ? "selected" : ""}>${label}</option>`
+        )
+        .join("");
+
+      const editFormHtml = isEditing
+        ? `
+          <form class="group-edit-form js-group-edit-form" data-group-id="${escapeHtml(group.id)}">
+            <div class="group-edit-grid">
+              <div>
+                <label class="field-label">Nombre</label>
+                <input class="input js-edit-grp-name" type="text" value="${escapeHtml(group.name)}" required maxlength="40" />
+              </div>
+              <div>
+                <label class="field-label">Dominios automáticos</label>
+                <input class="input js-edit-grp-domains" type="text" value="${escapeHtml((group.domains || []).join(", "))}" placeholder="Ej. figma.com, linear.app" ${
+                  group.id === "grp_inbox" ? "disabled" : ""
+                } />
+              </div>
+              <div>
+                <label class="field-label">Etiqueta</label>
+                <select class="input js-edit-grp-color">${colorOptions}</select>
+              </div>
+            </div>
+            <div class="create-actions">
+              <button class="btn btn-ghost btn-sm js-cancel-edit-group" type="button">Cancelar</button>
+              <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
+            </div>
+          </form>
+        `
+        : "";
 
       return `
         <article class="surface group-block${isCollapsed ? " is-collapsed" : ""}" data-group-id="${escapeHtml(group.id)}">
@@ -394,6 +734,7 @@ function renderTabsView(state) {
               <button class="btn btn-secondary btn-sm js-restore-group" type="button" ${
                 group.tabs.length === 0 ? "disabled" : ""
               }>Abrir todo</button>
+              <button class="btn btn-icon btn-ghost js-edit-group" type="button" title="Editar grupo" aria-label="Editar grupo">${icon("edit")}</button>
               ${
                 group.id !== "grp_inbox"
                   ? `<button class="btn btn-icon btn-danger-ghost js-delete-group" type="button" aria-label="Eliminar grupo">${icon("trash")}</button>`
@@ -402,6 +743,7 @@ function renderTabsView(state) {
             </div>
           </div>
           <div class="group-body">
+            ${editFormHtml}
             ${tabsHtml}
           </div>
         </article>
@@ -443,14 +785,25 @@ function renderTasksView(state) {
       .join("");
   }
 
-  // Sync Goal selector for new tasks
+  // Sync Goal & Project selectors for new tasks
   const goalSelect = document.getElementById("select-task-goal");
   const prevVal = goalSelect.value;
   goalSelect.innerHTML =
-    `<option value="">Sin meta vinculada</option>` +
+    `<option value="">Sin meta</option>` +
     state.goals.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.title)}</option>`).join("");
   if (state.goals.some((g) => g.id === prevVal)) {
     goalSelect.value = prevVal;
+  }
+
+  const projectSelect = document.getElementById("select-task-project");
+  if (projectSelect) {
+    const prevProj = projectSelect.value;
+    projectSelect.innerHTML =
+      `<option value="">Sin proyecto</option>` +
+      (state.projects || []).map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+    if ((state.projects || []).some((p) => p.id === prevProj)) {
+      projectSelect.value = prevProj;
+    }
   }
 
   // Tasks list
@@ -465,21 +818,88 @@ function renderTasksView(state) {
     fullList.innerHTML = `<li class="empty-state">No hay tareas en esta vista.</li>`;
   } else {
     fullList.innerHTML = filteredTasks
-      .map((task) => {
-        const linkedGoal = state.goals.find((g) => g.id === task.goalId);
-        return `
-          <li class="list-row" data-task-id="${escapeHtml(task.id)}">
-            <button class="check-btn js-toggle-task" role="checkbox" aria-checked="${task.completed}" type="button" aria-label="Completar tarea">
-              ${task.completed ? icon("check") : ""}
-            </button>
-            <div class="list-row-main">
-              <span class="list-row-title ${task.completed ? "done" : ""}">${escapeHtml(task.title)}</span>
-              ${linkedGoal ? `<span class="list-row-sub">Meta: ${escapeHtml(linkedGoal.title)}</span>` : ""}
-            </div>
-            <button class="btn btn-icon btn-danger-ghost js-delete-task" type="button" aria-label="Eliminar tarea">${icon("trash")}</button>
-          </li>
-        `;
-      })
+      .map((task) => renderTaskRow(task, state, { showProject: true, showGoal: true, compact: false }))
+      .join("");
+  }
+}
+
+function renderProjectView(state) {
+  const projects = state.projects || [];
+  const project = projects.find((p) => p.id === activeProjectId);
+  if (!project) {
+    if (activeView === "project") {
+      if (projects.length > 0) {
+        activeProjectId = projects[0].id;
+        renderProjectView(state);
+      } else {
+        setView("today");
+      }
+    }
+    return;
+  }
+
+  const dotEl = document.getElementById("project-view-dot");
+  if (dotEl) dotEl.className = `project-dot project-dot-lg dot-${project.color || "sage"}`;
+  document.getElementById("project-view-title").textContent = project.name;
+  const descEl = document.getElementById("project-view-desc");
+  descEl.textContent = project.description || "Organiza tareas, fechas límite y prioridades de este proyecto.";
+
+  const projectTasks = state.tasks.filter((t) => t.projectId === project.id);
+  const doneCount = projectTasks.filter((t) => t.completed).length;
+  const totalCount = projectTasks.length;
+  const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+  const todayKey = getTodayKey();
+  const overdueCount = projectTasks.filter((t) => !t.completed && t.dueDate && t.dueDate < todayKey).length;
+
+  document.getElementById("project-progress-label").textContent = `${doneCount} de ${totalCount} completadas (${pct}%)`;
+  document.getElementById("project-progress-fill").style.width = `${pct}%`;
+
+  const overdueEl = document.getElementById("project-overdue-label");
+  if (overdueCount > 0) {
+    overdueEl.hidden = false;
+    overdueEl.textContent = overdueCount === 1 ? "1 tarea vencida" : `${overdueCount} tareas vencidas`;
+  } else {
+    overdueEl.hidden = true;
+  }
+
+  const filtered = projectTasks.filter((t) => {
+    if (projectTaskFilter === "pending") return !t.completed;
+    if (projectTaskFilter === "done") return t.completed;
+    return true;
+  });
+
+  const sorted =
+    projectTaskSort === "manual"
+      ? [...filtered].sort((a, b) => Number(a.completed) - Number(b.completed))
+      : [...filtered].sort((a, b) => {
+          if (projectTaskSort !== "recent" && a.completed !== b.completed) {
+            return Number(a.completed) - Number(b.completed);
+          }
+          if (projectTaskSort === "priority") {
+            const pa = getPriorityMeta(a.priority).rank;
+            const pb = getPriorityMeta(b.priority).rank;
+            if (pa !== pb) return pa - pb;
+            if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+            if (a.dueDate) return -1;
+            if (b.dueDate) return 1;
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          }
+          if (projectTaskSort === "due") {
+            if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+            if (a.dueDate) return -1;
+            if (b.dueDate) return 1;
+            return getPriorityMeta(a.priority).rank - getPriorityMeta(b.priority).rank;
+          }
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+
+  const listEl = document.getElementById("project-task-list");
+  if (sorted.length === 0) {
+    listEl.innerHTML = `<li class="empty-state"><strong>Sin tareas aquí todavía</strong>Añade una tarea con prioridad y fecha límite arriba.</li>`;
+  } else {
+    listEl.innerHTML = sorted
+      .map((task) => renderTaskRow(task, state, { showProject: false, showGoal: true, compact: false }))
       .join("");
   }
 }
@@ -565,6 +985,20 @@ function renderTimeView(state) {
       )
       .join("");
   }
+
+  // Sync Pomodoro & Free Focus duration inputs in Tiempo view
+  const tFocus = document.getElementById("time-pomo-focus");
+  const tShort = document.getElementById("time-pomo-short");
+  const tLong = document.getElementById("time-pomo-long");
+  if (tFocus && document.activeElement !== tFocus) tFocus.value = String(state.pomodoro.focusMinutes || 25);
+  if (tShort && document.activeElement !== tShort) tShort.value = String(state.pomodoro.shortBreakMinutes || 5);
+  if (tLong && document.activeElement !== tLong) tLong.value = String(state.pomodoro.longBreakMinutes || 15);
+
+  const freeTotal = state.pomodoro.freeFocusMinutes || 120;
+  const tFreeH = document.getElementById("time-free-hours");
+  const tFreeM = document.getElementById("time-free-mins");
+  if (tFreeH && document.activeElement !== tFreeH) tFreeH.value = String(Math.floor(freeTotal / 60));
+  if (tFreeM && document.activeElement !== tFreeM) tFreeM.value = String(freeTotal % 60);
 }
 
 function renderShieldView(state) {
@@ -576,7 +1010,7 @@ function renderShieldView(state) {
   if (!blockerSettings.enabled) {
     badge.className = "badge badge-neutral";
     badge.textContent = "Inactivo";
-  } else if (blockerSettings.onlyDuringFocus && !(state.pomodoro.status === "running" && state.pomodoro.mode === "focus")) {
+  } else if (blockerSettings.onlyDuringFocus && !(state.pomodoro.status === "running" && isFocusMode(state.pomodoro.mode))) {
     badge.className = "badge badge-ochre";
     badge.textContent = "En espera";
   } else {
@@ -625,7 +1059,42 @@ function renderShieldView(state) {
   }
 }
 
+function handlePomodoroAudioTransitions(nextState) {
+  const nextP = nextState.pomodoro;
+  const ss = nextState.soundSettings || {};
+  if (prevPomoSnapshot) {
+    // Detect natural Pomodoro completion (running -> idle & sessions incremented or mode changed)
+    const completed =
+      prevPomoSnapshot.status === "running" &&
+      nextP.status === "idle" &&
+      (nextP.completedSessionsToday > prevPomoSnapshot.completedSessionsToday || nextP.mode !== prevPomoSnapshot.mode);
+
+    if (completed && ss.chimeOnComplete !== false) {
+      ambientAudio.playCompletionChime();
+    }
+
+    if (ss.syncWithPomodoro) {
+      const startedFocus =
+        prevPomoSnapshot.status !== "running" && nextP.status === "running" && isFocusMode(nextP.mode);
+      const stoppedFocus =
+        prevPomoSnapshot.status === "running" && (nextP.status !== "running" || !isFocusMode(nextP.mode));
+
+      if (startedFocus && !ambientAudio.isPlaying) {
+        ambientAudio.play();
+      } else if (stoppedFocus && ambientAudio.isPlaying) {
+        ambientAudio.pause();
+      }
+    }
+  }
+  prevPomoSnapshot = {
+    status: nextP.status,
+    mode: nextP.mode,
+    completedSessionsToday: nextP.completedSessionsToday,
+  };
+}
+
 function renderAll(state) {
+  handlePomodoroAudioTransitions(state);
   currentState = state;
   renderSidebar(state);
   renderTodayView(state);
@@ -633,6 +1102,11 @@ function renderAll(state) {
   renderTasksView(state);
   renderTimeView(state);
   renderShieldView(state);
+  if (activeView === "project") {
+    renderProjectView(state);
+  }
+  renderSoundUI(state);
+  refreshIoPanelOptions(state);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -641,7 +1115,7 @@ function renderAll(state) {
 
 function bindEvents() {
   // Navigation
-  document.querySelectorAll(".nav-item").forEach((btn) => {
+  document.querySelectorAll(".sidebar-nav .nav-item").forEach((btn) => {
     btn.addEventListener("click", () => setView(btn.dataset.view));
   });
 
@@ -663,27 +1137,15 @@ function bindEvents() {
   document.getElementById("btn-sidebar-collapse").addEventListener("click", handleCollapse);
   document.getElementById("btn-tabs-collapse").addEventListener("click", handleCollapse);
 
-  // Daily goal
-  let goalDebounce = null;
-  document.getElementById("dash-daily-goal").addEventListener("input", (e) => {
-    clearTimeout(goalDebounce);
-    goalDebounce = setTimeout(async () => {
-      const text = e.target.value.trim();
-      const next = await updateState((s) => {
-        s.dailyGoal = { date: getTodayKey(), text, completed: text ? s.dailyGoal.completed : false };
-        return s;
+  // Today tasks tab toggle (Pendientes / Cumplidas)
+  document.querySelectorAll(".js-today-task-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      todayTaskTab = btn.dataset.todayTaskTab;
+      document.querySelectorAll(".js-today-task-tab").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
       });
-      renderAll(next);
-    }, 240);
-  });
-
-  document.getElementById("dash-toggle-goal").addEventListener("click", async () => {
-    if (!currentState?.dailyGoal?.text) return;
-    const next = await updateState((s) => {
-      s.dailyGoal.completed = !s.dailyGoal.completed;
-      return s;
+      if (currentState) renderTodayView(currentState);
     });
-    renderAll(next);
   });
 
   // Pomodoro controls
@@ -698,13 +1160,7 @@ function bindEvents() {
           s.pomodoro.mode = mode;
           s.pomodoro.status = "idle";
           s.pomodoro.endTime = null;
-          const mins =
-            mode === "shortBreak"
-              ? s.pomodoro.shortBreakMinutes
-              : mode === "longBreak"
-              ? s.pomodoro.longBreakMinutes
-              : s.pomodoro.focusMinutes;
-          s.pomodoro.remainingSeconds = mins * 60;
+          s.pomodoro.remainingSeconds = getModeMinutes(s.pomodoro, mode) * 60;
           return s;
         });
         renderAll(next);
@@ -739,15 +1195,9 @@ function bindEvents() {
       renderAll(res.state);
     } else {
       const next = await updateState((s) => {
-        const mins =
-          s.pomodoro.mode === "shortBreak"
-            ? s.pomodoro.shortBreakMinutes
-            : s.pomodoro.mode === "longBreak"
-            ? s.pomodoro.longBreakMinutes
-            : s.pomodoro.focusMinutes;
         s.pomodoro.status = "idle";
         s.pomodoro.endTime = null;
-        s.pomodoro.remainingSeconds = mins * 60;
+        s.pomodoro.remainingSeconds = getModeMinutes(s.pomodoro) * 60;
         return s;
       });
       renderAll(next);
@@ -771,7 +1221,16 @@ function bindEvents() {
     const title = input.value.trim();
     if (!title) return;
     const next = await updateState((s) => {
-      s.tasks.unshift({ id: uid("task"), title, completed: false, goalId: null, createdAt: Date.now() });
+      s.tasks.unshift({
+        id: uid("task"),
+        title,
+        completed: false,
+        goalId: null,
+        projectId: null,
+        priority: "medium",
+        dueDate: null,
+        createdAt: Date.now(),
+      });
       return s;
     });
     input.value = "";
@@ -782,6 +1241,9 @@ function bindEvents() {
     e.preventDefault();
     const input = document.getElementById("input-full-task");
     const goalSelect = document.getElementById("select-task-goal");
+    const projectSelect = document.getElementById("select-task-project");
+    const prioritySelect = document.getElementById("select-task-priority");
+    const dueInput = document.getElementById("input-task-due");
     const title = input.value.trim();
     if (!title) return;
     const next = await updateState((s) => {
@@ -790,16 +1252,26 @@ function bindEvents() {
         title,
         completed: false,
         goalId: goalSelect.value || null,
+        projectId: projectSelect?.value || null,
+        priority: prioritySelect?.value || "medium",
+        dueDate: dueInput?.value || null,
         createdAt: Date.now(),
       });
       return s;
     });
     input.value = "";
+    if (dueInput) dueInput.value = "";
     renderAll(next);
   });
 
-  // Delegated task actions (both Today and Tasks view)
+  // Delegated task actions (Today, Tasks, and Project views)
   document.addEventListener("click", async (e) => {
+    const jumpProj = e.target.closest(".js-jump-project");
+    if (jumpProj) {
+      openProject(jumpProj.dataset.projectId);
+      return;
+    }
+
     const toggleBtn = e.target.closest(".js-toggle-task");
     if (toggleBtn) {
       const id = toggleBtn.closest("[data-task-id]")?.dataset.taskId;
@@ -813,16 +1285,76 @@ function bindEvents() {
       return;
     }
 
+    const prioBtn = e.target.closest(".js-cycle-priority");
+    if (prioBtn) {
+      const id = prioBtn.closest("[data-task-id]")?.dataset.taskId;
+      if (!id) return;
+      const next = await updateState((s) => {
+        const t = s.tasks.find((item) => item.id === id);
+        if (t) {
+          t.priority = getPriorityMeta(t.priority).next;
+        }
+        return s;
+      });
+      renderAll(next);
+      return;
+    }
+
     const delBtn = e.target.closest(".js-delete-task");
     if (delBtn) {
       const id = delBtn.closest("[data-task-id]")?.dataset.taskId;
       if (!id) return;
+      let removedTask = null;
+      let removedIndex = -1;
       const next = await updateState((s) => {
-        s.tasks = s.tasks.filter((item) => item.id !== id);
+        removedIndex = s.tasks.findIndex((item) => item.id === id);
+        if (removedIndex !== -1) {
+          removedTask = structuredClone(s.tasks[removedIndex]);
+          s.tasks.splice(removedIndex, 1);
+        }
         return s;
       });
       renderAll(next);
+      if (removedTask) {
+        showToast("Tarea eliminada", {
+          onUndo: async () => {
+            const restored = await updateState((s) => {
+              if (!s.tasks.some((item) => item.id === removedTask.id)) {
+                const idx = Math.min(Math.max(0, removedIndex), s.tasks.length);
+                s.tasks.splice(idx, 0, removedTask);
+              }
+              return s;
+            });
+            renderAll(restored);
+          },
+        });
+      }
     }
+  });
+
+  document.addEventListener("click", (e) => {
+    const dueInput = e.target.closest(".js-task-due-input");
+    if (dueInput && typeof dueInput.showPicker === "function") {
+      try {
+        dueInput.showPicker();
+      } catch {
+        /* ignore if browser blocks */
+      }
+    }
+  });
+
+  document.addEventListener("change", async (e) => {
+    const dueInput = e.target.closest(".js-task-due-input");
+    if (!dueInput) return;
+    const id = dueInput.closest("[data-task-id]")?.dataset.taskId;
+    if (!id) return;
+    const nextDate = dueInput.value || null;
+    const next = await updateState((s) => {
+      const t = s.tasks.find((item) => item.id === id);
+      if (t) t.dueDate = nextDate;
+      return s;
+    });
+    renderAll(next);
   });
 
   // Task filters
@@ -905,14 +1437,14 @@ function bindEvents() {
     renderTabsView(currentState);
   });
 
+  const newGroupCard = document.getElementById("card-new-group");
   const newGroupForm = document.getElementById("form-new-group");
   document.getElementById("btn-toggle-new-group").addEventListener("click", () => {
-    newGroupForm.hidden = !newGroupForm.hidden;
-    if (!newGroupForm.hidden) document.getElementById("input-group-name").focus();
+    const opened = toggleCollapsibleCard(newGroupCard);
+    if (opened) document.getElementById("input-group-name").focus();
   });
 
   document.getElementById("btn-cancel-group").addEventListener("click", () => {
-    newGroupForm.hidden = true;
     newGroupForm.reset();
   });
 
@@ -941,7 +1473,7 @@ function bindEvents() {
     });
 
     newGroupForm.reset();
-    newGroupForm.hidden = true;
+    toggleCollapsibleCard(newGroupCard, false);
     renderAll(next);
     showToast(`Grupo "${name}" creado`);
   });
@@ -980,16 +1512,58 @@ function bindEvents() {
       return;
     }
 
+    const editGroupBtn = e.target.closest(".js-edit-group");
+    if (editGroupBtn) {
+      const groupId = editGroupBtn.closest("[data-group-id]")?.dataset.groupId;
+      if (!groupId) return;
+      editingGroupId = editingGroupId === groupId ? null : groupId;
+      if (editingGroupId) {
+        collapsedGroups.delete(groupId);
+        saveCollapsedGroups();
+      }
+      renderTabsView(currentState);
+      if (editingGroupId) {
+        groupsContainer.querySelector(".js-edit-grp-name")?.focus();
+      }
+      return;
+    }
+
+    if (e.target.closest(".js-cancel-edit-group")) {
+      editingGroupId = null;
+      renderTabsView(currentState);
+      return;
+    }
+
     const delGroupBtn = e.target.closest(".js-delete-group");
     if (delGroupBtn) {
       const groupId = delGroupBtn.closest("[data-group-id]")?.dataset.groupId;
       if (!groupId || groupId === "grp_inbox") return;
+      let removedGroup = null;
+      let removedIndex = -1;
       const next = await updateState((s) => {
-        s.groups = s.groups.filter((g) => g.id !== groupId);
+        removedIndex = s.groups.findIndex((g) => g.id === groupId);
+        if (removedIndex !== -1) {
+          removedGroup = structuredClone(s.groups[removedIndex]);
+          s.groups.splice(removedIndex, 1);
+        }
         return s;
       });
+      if (editingGroupId === groupId) editingGroupId = null;
       renderAll(next);
-      showToast("Grupo eliminado");
+      if (removedGroup) {
+        showToast(`Grupo "${removedGroup.name}" eliminado`, {
+          onUndo: async () => {
+            const restored = await updateState((s) => {
+              if (!s.groups.some((g) => g.id === removedGroup.id)) {
+                const idx = Math.min(Math.max(0, removedIndex), s.groups.length);
+                s.groups.splice(idx, 0, removedGroup);
+              }
+              return s;
+            });
+            renderAll(restored);
+          },
+        });
+      }
       return;
     }
 
@@ -997,13 +1571,66 @@ function bindEvents() {
     if (delTabBtn) {
       const row = delTabBtn.closest("[data-tab-id]");
       const { groupId, tabId } = row.dataset;
+      let removedTab = null;
+      let removedIndex = -1;
       const next = await updateState((s) => {
         const g = s.groups.find((grp) => grp.id === groupId);
-        if (g) g.tabs = g.tabs.filter((t) => t.id !== tabId);
+        if (g) {
+          removedIndex = g.tabs.findIndex((t) => t.id === tabId);
+          if (removedIndex !== -1) {
+            removedTab = structuredClone(g.tabs[removedIndex]);
+            g.tabs.splice(removedIndex, 1);
+          }
+        }
         return s;
       });
       renderAll(next);
+      if (removedTab) {
+        showToast("Pestaña eliminada", {
+          onUndo: async () => {
+            const restored = await updateState((s) => {
+              const g = s.groups.find((grp) => grp.id === groupId);
+              if (g && !g.tabs.some((t) => t.id === removedTab.id)) {
+                const idx = Math.min(Math.max(0, removedIndex), g.tabs.length);
+                g.tabs.splice(idx, 0, removedTab);
+              }
+              return s;
+            });
+            renderAll(restored);
+          },
+        });
+      }
     }
+  });
+
+  groupsContainer.addEventListener("submit", async (e) => {
+    const form = e.target.closest(".js-group-edit-form");
+    if (!form) return;
+    e.preventDefault();
+    const groupId = form.dataset.groupId;
+    const name = form.querySelector(".js-edit-grp-name")?.value.trim();
+    const domainsRaw = form.querySelector(".js-edit-grp-domains")?.value || "";
+    const color = form.querySelector(".js-edit-grp-color")?.value || "slate";
+    if (!groupId || !name) return;
+
+    const domains = domainsRaw
+      .split(",")
+      .map((d) => extractDomain(d))
+      .filter(Boolean);
+
+    const next = await updateState((s) => {
+      const grp = s.groups.find((g) => g.id === groupId);
+      if (grp) {
+        grp.name = name;
+        grp.color = color;
+        if (grp.id !== "grp_inbox") grp.domains = domains;
+      }
+      return s;
+    });
+
+    editingGroupId = null;
+    renderAll(next);
+    showToast(`Grupo "${name}" actualizado`);
   });
 
   groupsContainer.addEventListener("change", async (e) => {
@@ -1153,6 +1780,1100 @@ function bindEvents() {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Feature 1: Editable Pomodoro Clock & Tiempo Config                        */
+/* -------------------------------------------------------------------------- */
+
+async function applyPomodoroDurations({ focusMinutes, shortBreakMinutes, longBreakMinutes, freeFocusMinutes }) {
+  const clamp = (val, min, max, fallback) => {
+    if (val === undefined || val === null || val === "") return fallback;
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+
+  const config = {
+    focusMinutes: clamp(focusMinutes, 1, 180, currentState?.pomodoro?.focusMinutes || 25),
+    shortBreakMinutes: clamp(shortBreakMinutes, 1, 60, currentState?.pomodoro?.shortBreakMinutes || 5),
+    longBreakMinutes: clamp(longBreakMinutes, 1, 90, currentState?.pomodoro?.longBreakMinutes || 15),
+    freeFocusMinutes: clamp(freeFocusMinutes, 1, 720, currentState?.pomodoro?.freeFocusMinutes || 120),
+  };
+
+  const res = await sendRuntimeMessage({ type: "POMODORO_UPDATE_CONFIG", config });
+  let next;
+  if (res?.state) {
+    next = res.state;
+  } else {
+    next = await updateState((s) => {
+      s.pomodoro.focusMinutes = config.focusMinutes;
+      s.pomodoro.shortBreakMinutes = config.shortBreakMinutes;
+      s.pomodoro.longBreakMinutes = config.longBreakMinutes;
+      s.pomodoro.freeFocusMinutes = config.freeFocusMinutes;
+      if (s.pomodoro.status === "idle") {
+        s.pomodoro.remainingSeconds = getModeMinutes(s.pomodoro) * 60;
+      }
+      return s;
+    });
+  }
+
+  renderAll(next);
+  if (freeFocusMinutes !== undefined && focusMinutes === undefined) {
+    const h = Math.floor(config.freeFocusMinutes / 60);
+    const m = config.freeFocusMinutes % 60;
+    const label = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+    showToast(`Foco libre configurado en ${label}`);
+  } else {
+    showToast(`Pomodoro actualizado (${config.focusMinutes}/${config.shortBreakMinutes}/${config.longBreakMinutes} min)`);
+  }
+}
+
+function bindPomodoroConfig() {
+  const inlineForm = document.getElementById("pomo-inline-config");
+  const toggleBtn = document.getElementById("btn-toggle-pomo-edit");
+  const clockBtn = document.getElementById("dash-pomo-display");
+  const cancelBtn = document.getElementById("btn-cancel-pomo-edit");
+
+  const toggleInlineEditor = () => {
+    if (!inlineForm) return;
+    inlineForm.hidden = !inlineForm.hidden;
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(!inlineForm.hidden));
+    if (!inlineForm.hidden) {
+      const isFree = currentState?.pomodoro?.mode === "freeFocus";
+      document.getElementById(isFree ? "inline-free-hours" : "inline-pomo-focus")?.focus();
+    }
+  };
+
+  toggleBtn?.addEventListener("click", toggleInlineEditor);
+  clockBtn?.addEventListener("click", toggleInlineEditor);
+  cancelBtn?.addEventListener("click", () => {
+    if (inlineForm) inlineForm.hidden = true;
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+  });
+
+  // Inline Pomodoro presets (Hoy)
+  document.querySelectorAll(".js-pomo-preset").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const f = Number(btn.dataset.focus);
+      const s = Number(btn.dataset.short);
+      const l = Number(btn.dataset.long);
+      document.getElementById("inline-pomo-focus").value = String(f);
+      document.getElementById("inline-pomo-short").value = String(s);
+      document.getElementById("inline-pomo-long").value = String(l);
+      await applyPomodoroDurations({ focusMinutes: f, shortBreakMinutes: s, longBreakMinutes: l });
+      if (inlineForm) inlineForm.hidden = true;
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+    });
+  });
+
+  // Quick Free Focus presets (Hoy strip & inline editor)
+  document.querySelectorAll(".js-free-preset").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const totalMins = Math.max(1, Number(btn.dataset.minutes) || 120);
+      await applyPomodoroDurations({ freeFocusMinutes: totalMins });
+      if (inlineForm) inlineForm.hidden = true;
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+    });
+  });
+
+  inlineForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const isFree = currentState?.pomodoro?.mode === "freeFocus";
+    if (isFree) {
+      const hrs = Math.max(0, Math.min(12, parseInt(document.getElementById("inline-free-hours").value, 10) || 0));
+      const mins = Math.max(0, Math.min(59, parseInt(document.getElementById("inline-free-mins").value, 10) || 0));
+      const total = Math.max(1, hrs * 60 + mins);
+      await applyPomodoroDurations({ freeFocusMinutes: total });
+    } else {
+      await applyPomodoroDurations({
+        focusMinutes: document.getElementById("inline-pomo-focus").value,
+        shortBreakMinutes: document.getElementById("inline-pomo-short").value,
+        longBreakMinutes: document.getElementById("inline-pomo-long").value,
+      });
+    }
+    inlineForm.hidden = true;
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+  });
+
+  // Tiempo view Pomodoro presets & form
+  document.querySelectorAll(".js-time-pomo-preset").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const f = Number(btn.dataset.focus);
+      const s = Number(btn.dataset.short);
+      const l = Number(btn.dataset.long);
+      document.getElementById("time-pomo-focus").value = String(f);
+      document.getElementById("time-pomo-short").value = String(s);
+      document.getElementById("time-pomo-long").value = String(l);
+      await applyPomodoroDurations({ focusMinutes: f, shortBreakMinutes: s, longBreakMinutes: l });
+    });
+  });
+
+  document.getElementById("form-time-pomo-config")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await applyPomodoroDurations({
+      focusMinutes: document.getElementById("time-pomo-focus").value,
+      shortBreakMinutes: document.getElementById("time-pomo-short").value,
+      longBreakMinutes: document.getElementById("time-pomo-long").value,
+    });
+  });
+
+  // Tiempo view Free Focus presets & form
+  document.querySelectorAll(".js-time-free-preset").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const totalMins = Math.max(1, Number(btn.dataset.minutes) || 120);
+      document.getElementById("time-free-hours").value = String(Math.floor(totalMins / 60));
+      document.getElementById("time-free-mins").value = String(totalMins % 60);
+      await applyPomodoroDurations({ freeFocusMinutes: totalMins });
+    });
+  });
+
+  document.getElementById("form-time-free-config")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const hrs = Math.max(0, Math.min(12, parseInt(document.getElementById("time-free-hours").value, 10) || 0));
+    const mins = Math.max(0, Math.min(59, parseInt(document.getElementById("time-free-mins").value, 10) || 0));
+    const total = Math.max(1, hrs * 60 + mins);
+    await applyPomodoroDurations({ freeFocusMinutes: total });
+  });
+
+  document.getElementById("switch-pomo-chime")?.addEventListener("click", async () => {
+    const next = await updateState((s) => {
+      s.soundSettings.chimeOnComplete = !(s.soundSettings.chimeOnComplete !== false);
+      return s;
+    });
+    renderAll(next);
+  });
+
+  document.getElementById("btn-test-chime")?.addEventListener("click", () => {
+    ambientAudio.playCompletionChime();
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Feature 2: Sidebar Projects & Project Workspace                           */
+/* -------------------------------------------------------------------------- */
+
+function bindColorSwatchGroup(container, onSelect) {
+  if (!container) return;
+  container.addEventListener("click", (e) => {
+    const swatch = e.target.closest(".color-swatch");
+    if (!swatch) return;
+    container.querySelectorAll(".color-swatch").forEach((btn) => {
+      btn.setAttribute("aria-checked", String(btn === swatch));
+    });
+    if (onSelect) onSelect(swatch.dataset.color);
+  });
+}
+
+function getSelectedSwatchColor(container, fallback = "sage") {
+  return container?.querySelector('.color-swatch[aria-checked="true"]')?.dataset.color || fallback;
+}
+
+function setSelectedSwatchColor(container, color) {
+  if (!container) return;
+  container.querySelectorAll(".color-swatch").forEach((btn) => {
+    btn.setAttribute("aria-checked", String(btn.dataset.color === color));
+  });
+}
+
+function bindProjects() {
+  const newForm = document.getElementById("form-sidebar-new-project");
+  const newNameInput = document.getElementById("input-sidebar-project-name");
+  const newSwatches = newForm?.querySelector(".color-swatches");
+  const listEl = document.getElementById("sidebar-projects-list");
+
+  const openNewProjectForm = () => {
+    if (!newForm) return;
+    newForm.hidden = false;
+    newNameInput?.focus();
+  };
+
+  document.getElementById("btn-sidebar-add-project")?.addEventListener("click", () => {
+    if (!newForm) return;
+    newForm.hidden = !newForm.hidden;
+    if (!newForm.hidden) newNameInput?.focus();
+  });
+
+  document.getElementById("btn-cancel-sidebar-project")?.addEventListener("click", () => {
+    if (newForm) {
+      newForm.hidden = true;
+      newForm.reset();
+    }
+  });
+
+  bindColorSwatchGroup(newSwatches);
+
+  newForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = newNameInput.value.trim();
+    if (!name) return;
+    const color = getSelectedSwatchColor(newSwatches, "sage");
+    const newId = uid("proj");
+
+    const next = await updateState((s) => {
+      if (!Array.isArray(s.projects)) s.projects = [];
+      s.projects.push({
+        id: newId,
+        name,
+        color,
+        description: "",
+        createdAt: Date.now(),
+      });
+      return s;
+    });
+
+    newForm.reset();
+    newForm.hidden = true;
+    activeProjectId = newId;
+    renderAll(next);
+    openProject(newId);
+    showToast(`Proyecto "${name}" creado`);
+  });
+
+  // Click project in sidebar
+  listEl?.addEventListener("click", (e) => {
+    if (e.target.closest(".js-open-new-project")) {
+      openNewProjectForm();
+      return;
+    }
+    const itemBtn = e.target.closest(".project-nav-item");
+    if (itemBtn) {
+      openProject(itemBtn.dataset.projectId);
+    }
+  });
+
+  // Add task inside active project
+  document.getElementById("form-project-task")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeProjectId) return;
+    const titleInput = document.getElementById("input-project-task-title");
+    const prioritySel = document.getElementById("select-project-task-priority");
+    const dueInput = document.getElementById("input-project-task-due");
+    const title = titleInput.value.trim();
+    if (!title) return;
+
+    const next = await updateState((s) => {
+      s.tasks.unshift({
+        id: uid("task"),
+        title,
+        completed: false,
+        goalId: null,
+        projectId: activeProjectId,
+        priority: prioritySel.value || "medium",
+        dueDate: dueInput.value || null,
+        createdAt: Date.now(),
+      });
+      return s;
+    });
+
+    titleInput.value = "";
+    dueInput.value = "";
+    prioritySel.value = "medium";
+    renderAll(next);
+  });
+
+  // Project task filters & sort
+  document.querySelectorAll(".js-project-filter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      projectTaskFilter = btn.dataset.projectFilter;
+      document.querySelectorAll(".js-project-filter").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      if (currentState) renderProjectView(currentState);
+    });
+  });
+
+  document.getElementById("select-project-sort")?.addEventListener("change", (e) => {
+    projectTaskSort = e.target.value;
+    if (currentState) renderProjectView(currentState);
+  });
+
+  // Edit project
+  const editForm = document.getElementById("form-edit-project");
+  const editSwatches = document.getElementById("edit-project-swatches");
+  bindColorSwatchGroup(editSwatches);
+
+  document.getElementById("btn-edit-project")?.addEventListener("click", () => {
+    const project = currentState?.projects?.find((p) => p.id === activeProjectId);
+    if (!project || !editForm) return;
+    if (!editForm.hidden) {
+      editForm.hidden = true;
+      return;
+    }
+    document.getElementById("input-edit-project-name").value = project.name || "";
+    document.getElementById("input-edit-project-desc").value = project.description || "";
+    setSelectedSwatchColor(editSwatches, project.color || "sage");
+    editForm.hidden = false;
+    document.getElementById("input-edit-project-name").focus();
+  });
+
+  document.getElementById("btn-cancel-edit-project")?.addEventListener("click", () => {
+    if (editForm) editForm.hidden = true;
+  });
+
+  editForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeProjectId) return;
+    const name = document.getElementById("input-edit-project-name").value.trim();
+    const description = document.getElementById("input-edit-project-desc").value.trim();
+    const color = getSelectedSwatchColor(editSwatches, "sage");
+    if (!name) return;
+
+    const next = await updateState((s) => {
+      const p = (s.projects || []).find((item) => item.id === activeProjectId);
+      if (p) {
+        p.name = name;
+        p.description = description;
+        p.color = color;
+      }
+      return s;
+    });
+
+    editForm.hidden = true;
+    renderAll(next);
+    showToast("Proyecto actualizado");
+  });
+
+  // Delete project (keeps tasks unlinked in Metas y tareas + Undo toast)
+  document.getElementById("btn-delete-project")?.addEventListener("click", async () => {
+    if (!activeProjectId) return;
+    const deletedId = activeProjectId;
+    let removedProject = null;
+    let removedIndex = -1;
+    const affectedTaskIds = [];
+
+    const next = await updateState((s) => {
+      removedIndex = (s.projects || []).findIndex((p) => p.id === deletedId);
+      if (removedIndex !== -1) {
+        removedProject = structuredClone(s.projects[removedIndex]);
+        s.projects.splice(removedIndex, 1);
+      }
+      s.tasks.forEach((t) => {
+        if (t.projectId === deletedId) {
+          affectedTaskIds.push(t.id);
+          t.projectId = null;
+        }
+      });
+      return s;
+    });
+    activeProjectId = next.projects[0]?.id || null;
+    renderAll(next);
+    if (activeProjectId) {
+      openProject(activeProjectId);
+    } else {
+      setView("today");
+    }
+    if (removedProject) {
+      showToast(`Proyecto "${removedProject.name}" eliminado`, {
+        onUndo: async () => {
+          const restored = await updateState((s) => {
+            if (!Array.isArray(s.projects)) s.projects = [];
+            if (!s.projects.some((p) => p.id === removedProject.id)) {
+              const idx = Math.min(Math.max(0, removedIndex), s.projects.length);
+              s.projects.splice(idx, 0, removedProject);
+            }
+            const idSet = new Set(affectedTaskIds);
+            s.tasks.forEach((t) => {
+              if (idSet.has(t.id)) t.projectId = removedProject.id;
+            });
+            return s;
+          });
+          renderAll(restored);
+          openProject(removedProject.id);
+        },
+      });
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Feature 3: Import & Export Tabs / URL Lists                               */
+/* -------------------------------------------------------------------------- */
+
+function findMatchingGroupLocal(groups, domain) {
+  if (!domain) return null;
+  for (const group of groups) {
+    if (group.id === "grp_inbox") continue;
+    const match = (group.domains || []).some((d) => domain === d || domain.endsWith(`.${d}`));
+    if (match) return group;
+  }
+  return null;
+}
+
+function buildExportOutput(state, scope, format) {
+  const groups =
+    scope === "__all__" ? state.groups || [] : (state.groups || []).filter((g) => g.id === scope);
+  const allTabs = groups.flatMap((g) => g.tabs || []);
+
+  if (format === "json") {
+    const payload = {
+      source: "Organizate",
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      groups: groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        color: g.color || "slate",
+        domains: g.domains || [],
+        tabs: (g.tabs || []).map((t) => ({
+          title: t.title,
+          url: t.url,
+          savedAt: t.savedAt || Date.now(),
+        })),
+      })),
+    };
+    return {
+      text: JSON.stringify(payload, null, 2),
+      ext: "json",
+      mime: "application/json",
+      count: allTabs.length,
+      groupCount: groups.length,
+    };
+  }
+
+  const lines = [];
+  for (const g of groups) {
+    for (const t of g.tabs || []) {
+      if (format === "urls") {
+        lines.push(t.url);
+      } else {
+        lines.push(`${t.url} | ${t.title || extractDomain(t.url) || t.url}`);
+      }
+    }
+  }
+  return {
+    text: lines.join("\n"),
+    ext: "txt",
+    mime: "text/plain",
+    count: allTabs.length,
+    groupCount: groups.length,
+  };
+}
+
+function refreshIoPanelOptions(state) {
+  const importGroupSel = document.getElementById("select-import-group");
+  const exportScopeSel = document.getElementById("select-export-scope");
+  if (!importGroupSel || !exportScopeSel) return;
+
+  const groups = state.groups || [];
+  const prevImport = importGroupSel.value;
+  importGroupSel.innerHTML =
+    `<option value="__auto__">Auto-agrupar por dominio</option>` +
+    groups.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join("") +
+    `<option value="__new__">+ Crear nuevo grupo...</option>`;
+  if (["__auto__", "__new__"].includes(prevImport) || groups.some((g) => g.id === prevImport)) {
+    importGroupSel.value = prevImport;
+  }
+
+  const prevExport = exportScopeSel.value;
+  exportScopeSel.innerHTML =
+    `<option value="__all__">Todos los grupos (${groups.length})</option>` +
+    groups
+      .map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)} (${(g.tabs || []).length})</option>`)
+      .join("");
+  if (prevExport === "__all__" || groups.some((g) => g.id === prevExport)) {
+    exportScopeSel.value = prevExport;
+  }
+
+  updateExportPreview();
+}
+
+function updateExportPreview() {
+  if (!currentState) return;
+  const scope = document.getElementById("select-export-scope")?.value || "__all__";
+  const format = document.getElementById("select-export-format")?.value || "onetab";
+  const preview = document.getElementById("output-export-preview");
+  const summary = document.getElementById("export-summary-label");
+  if (!preview || !summary) return;
+
+  const out = buildExportOutput(currentState, scope, format);
+  preview.value = out.text;
+  summary.textContent = `${out.count} pestañas · ${out.groupCount} ${out.groupCount === 1 ? "grupo" : "grupos"}`;
+}
+
+function bindTabsImportExport() {
+  const card = document.getElementById("card-tabs-io");
+  const toggleBtn = document.getElementById("btn-toggle-io-tabs");
+  if (!card || !toggleBtn) return;
+
+  toggleBtn.addEventListener("click", () => {
+    const opened = toggleCollapsibleCard(card);
+    if (opened && currentState) {
+      refreshIoPanelOptions(currentState);
+    }
+  });
+
+  // Switch Import / Export tabs
+  document.querySelectorAll(".js-io-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.ioTab;
+      document.querySelectorAll(".js-io-tab").forEach((b) => {
+        b.setAttribute("aria-selected", String(b === btn));
+      });
+      document.getElementById("io-pane-import").hidden = tab !== "import";
+      document.getElementById("io-pane-export").hidden = tab !== "export";
+      if (tab === "export") updateExportPreview();
+    });
+  });
+
+  // Switch Import mode (URLs vs File)
+  document.querySelectorAll(".js-import-mode").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.importMode;
+      document.querySelectorAll(".js-import-mode").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      document.getElementById("import-mode-urls").hidden = mode !== "urls";
+      document.getElementById("import-mode-file").hidden = mode !== "file";
+    });
+  });
+
+  // Paste URLs live counter
+  const urlsTextarea = document.getElementById("input-import-urls");
+  const urlsCounter = document.getElementById("import-urls-counter");
+  const importGroupSel = document.getElementById("select-import-group");
+  const newGroupWrap = document.getElementById("import-new-group-wrap");
+  const newGroupNameInput = document.getElementById("input-import-new-group");
+
+  urlsTextarea?.addEventListener("input", () => {
+    const parsed = parseUrlList(urlsTextarea.value);
+    if (urlsCounter) {
+      urlsCounter.textContent = `${parsed.length} ${parsed.length === 1 ? "URL detectada" : "URLs detectadas"}`;
+    }
+  });
+
+  importGroupSel?.addEventListener("change", () => {
+    const isNew = importGroupSel.value === "__new__";
+    if (newGroupWrap) newGroupWrap.hidden = !isNew;
+    if (isNew) newGroupNameInput?.focus();
+  });
+
+  document.getElementById("btn-run-import-urls")?.addEventListener("click", async () => {
+    const items = parseUrlList(urlsTextarea.value);
+    if (items.length === 0) {
+      showToast("No se detectaron URLs válidas");
+      return;
+    }
+
+    const choice = importGroupSel.value;
+    const customGroupName = newGroupNameInput?.value.trim() || "";
+    if (choice === "__new__" && !customGroupName) {
+      showToast("Escribe un nombre para el nuevo grupo");
+      newGroupNameInput?.focus();
+      return;
+    }
+
+    let added = 0;
+    let duplicates = 0;
+
+    const next = await updateState((s) => {
+      const existingUrls = new Set();
+      for (const g of s.groups) {
+        for (const t of g.tabs || []) existingUrls.add(t.url);
+      }
+
+      let targetGroup = null;
+      if (choice === "__new__") {
+        targetGroup = {
+          id: uid("grp"),
+          name: customGroupName,
+          color: "slate",
+          domains: [],
+          tabs: [],
+          createdAt: Date.now(),
+        };
+        s.groups.push(targetGroup);
+      } else if (choice !== "__auto__") {
+        targetGroup = s.groups.find((g) => g.id === choice) || null;
+      }
+
+      const inbox = s.groups.find((g) => g.id === "grp_inbox") || s.groups[0];
+      const now = Date.now();
+
+      for (const item of items) {
+        if (existingUrls.has(item.url)) {
+          duplicates += 1;
+          continue;
+        }
+        let dest = targetGroup;
+        if (!dest) {
+          const domain = extractDomain(item.url);
+          dest = findMatchingGroupLocal(s.groups, domain) || inbox;
+        }
+        dest.tabs.unshift({
+          id: uid("tab"),
+          title: item.title || extractDomain(item.url) || item.url,
+          url: item.url,
+          savedAt: now,
+        });
+        existingUrls.add(item.url);
+        added += 1;
+      }
+      return s;
+    });
+
+    urlsTextarea.value = "";
+    if (urlsCounter) urlsCounter.textContent = "0 URLs detectadas";
+    if (newGroupNameInput) newGroupNameInput.value = "";
+    toggleCollapsibleCard(card, false);
+    renderAll(next);
+
+    if (added === 0 && duplicates > 0) {
+      showToast(`Todas ya existían (${duplicates} duplicadas)`);
+    } else if (duplicates > 0) {
+      showToast(`${added} URLs importadas · ${duplicates} duplicadas omitidas`);
+    } else {
+      showToast(`${added} URLs importadas`);
+    }
+  });
+
+  // File import (.json or .txt)
+  const fileInput = document.getElementById("input-import-file");
+  const fileSummary = document.getElementById("import-file-summary");
+  const runFileBtn = document.getElementById("btn-run-import-file");
+  const strategySel = document.getElementById("select-import-strategy");
+
+  const resetReplaceConfirm = () => {
+    awaitingReplaceConfirm = false;
+    clearTimeout(confirmReplaceTimer);
+    if (runFileBtn) {
+      runFileBtn.classList.remove("btn-danger");
+      runFileBtn.classList.add("btn-primary");
+      runFileBtn.innerHTML = `${icon("upload")}<span>Importar archivo</span>`;
+    }
+  };
+
+  strategySel?.addEventListener("change", resetReplaceConfirm);
+
+  fileInput?.addEventListener("change", async () => {
+    resetReplaceConfirm();
+    const file = fileInput.files?.[0];
+    pendingImportFileData = null;
+    if (!file) {
+      if (runFileBtn) runFileBtn.disabled = true;
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith(".json") || text.trim().startsWith("{") || text.trim().startsWith("[")) {
+        const parsed = JSON.parse(text);
+        const groupsArr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.groups) ? parsed.groups : null;
+        if (!groupsArr) {
+          throw new Error("Formato JSON no reconocido");
+        }
+        const tabCount = groupsArr.reduce((acc, g) => acc + (Array.isArray(g.tabs) ? g.tabs.length : 0), 0);
+        pendingImportFileData = { kind: "json", groups: groupsArr };
+        fileSummary.textContent = `Respaldo JSON válido: ${groupsArr.length} grupos · ${tabCount} pestañas.`;
+        runFileBtn.disabled = false;
+      } else {
+        const urls = parseUrlList(text);
+        if (urls.length === 0) {
+          throw new Error("No se encontraron URLs válidas en el archivo");
+        }
+        pendingImportFileData = { kind: "urls", items: urls, filename: file.name };
+        fileSummary.textContent = `Lista de texto detectada: ${urls.length} URLs válidas.`;
+        runFileBtn.disabled = false;
+      }
+    } catch (err) {
+      pendingImportFileData = null;
+      fileSummary.textContent = `Error al leer archivo: ${err?.message || "formato inválido"}`;
+      runFileBtn.disabled = true;
+    }
+  });
+
+  runFileBtn?.addEventListener("click", async () => {
+    if (!pendingImportFileData) return;
+    const strategy = strategySel?.value || "merge";
+
+    // Two-step inline confirmation before overwriting existing groups
+    if (pendingImportFileData.kind === "json" && strategy === "replace" && !awaitingReplaceConfirm) {
+      awaitingReplaceConfirm = true;
+      runFileBtn.classList.remove("btn-primary");
+      runFileBtn.classList.add("btn-danger");
+      runFileBtn.innerHTML = `${icon("upload")}<span>¿Confirmar reemplazo?</span>`;
+      clearTimeout(confirmReplaceTimer);
+      confirmReplaceTimer = setTimeout(resetReplaceConfirm, 5000);
+      return;
+    }
+
+    resetReplaceConfirm();
+    let added = 0;
+    let duplicates = 0;
+
+    const next = await updateState((s) => {
+      if (pendingImportFileData.kind === "urls") {
+        const existingUrls = new Set();
+        for (const g of s.groups) {
+          for (const t of g.tabs || []) existingUrls.add(t.url);
+        }
+        const inbox = s.groups.find((g) => g.id === "grp_inbox") || s.groups[0];
+        const now = Date.now();
+        for (const item of pendingImportFileData.items) {
+          if (existingUrls.has(item.url)) {
+            duplicates += 1;
+            continue;
+          }
+          const dest = findMatchingGroupLocal(s.groups, extractDomain(item.url)) || inbox;
+          dest.tabs.unshift({
+            id: uid("tab"),
+            title: item.title,
+            url: item.url,
+            savedAt: now,
+          });
+          existingUrls.add(item.url);
+          added += 1;
+        }
+        return s;
+      }
+
+      // JSON groups import
+      const incoming = pendingImportFileData.groups;
+      if (strategy === "replace") {
+        const rebuilt = [];
+        const seenUrls = new Set();
+        for (const g of incoming) {
+          const validTabs = [];
+          for (const t of g.tabs || []) {
+            const url = normalizeUrl(t.url);
+            if (!isValidWebUrl(url) || seenUrls.has(url)) continue;
+            seenUrls.add(url);
+            validTabs.push({
+              id: uid("tab"),
+              title: String(t.title || extractDomain(url) || url),
+              url,
+              savedAt: t.savedAt || Date.now(),
+            });
+            added += 1;
+          }
+          rebuilt.push({
+            id: g.id === "grp_inbox" ? "grp_inbox" : uid("grp"),
+            name: String(g.name || "Grupo importado").slice(0, 40),
+            color: ["slate", "sage", "ochre", "lavender", "clay"].includes(g.color) ? g.color : "slate",
+            domains: Array.isArray(g.domains) ? g.domains.map((d) => extractDomain(d)).filter(Boolean) : [],
+            tabs: validTabs,
+            createdAt: Date.now(),
+          });
+        }
+        if (!rebuilt.some((g) => g.id === "grp_inbox")) {
+          rebuilt.unshift({
+            id: "grp_inbox",
+            name: "Pestañas guardadas",
+            color: "slate",
+            domains: [],
+            tabs: [],
+            createdAt: Date.now(),
+          });
+        }
+        s.groups = rebuilt;
+        return s;
+      }
+
+      // Merge without duplicates
+      const existingUrls = new Set();
+      for (const g of s.groups) {
+        for (const t of g.tabs || []) existingUrls.add(t.url);
+      }
+
+      for (const g of incoming) {
+        let dest =
+          (g.id && s.groups.find((eg) => eg.id === g.id)) ||
+          s.groups.find((eg) => eg.name.toLowerCase() === String(g.name || "").trim().toLowerCase());
+
+        if (!dest) {
+          dest = {
+            id: uid("grp"),
+            name: String(g.name || "Grupo importado").slice(0, 40),
+            color: ["slate", "sage", "ochre", "lavender", "clay"].includes(g.color) ? g.color : "slate",
+            domains: Array.isArray(g.domains) ? g.domains.map((d) => extractDomain(d)).filter(Boolean) : [],
+            tabs: [],
+            createdAt: Date.now(),
+          };
+          s.groups.push(dest);
+        }
+
+        for (const t of g.tabs || []) {
+          const url = normalizeUrl(t.url);
+          if (!isValidWebUrl(url)) continue;
+          if (existingUrls.has(url)) {
+            duplicates += 1;
+            continue;
+          }
+          dest.tabs.unshift({
+            id: uid("tab"),
+            title: String(t.title || extractDomain(url) || url),
+            url,
+            savedAt: t.savedAt || Date.now(),
+          });
+          existingUrls.add(url);
+          added += 1;
+        }
+      }
+      return s;
+    });
+
+    pendingImportFileData = null;
+    fileInput.value = "";
+    fileSummary.textContent = "Selecciona un respaldo .json de Organizate o un archivo .txt con una lista de URLs.";
+    runFileBtn.disabled = true;
+    toggleCollapsibleCard(card, false);
+    renderAll(next);
+    showToast(
+      duplicates > 0 ? `${added} pestañas importadas · ${duplicates} duplicadas omitidas` : `${added} pestañas importadas`
+    );
+  });
+
+  // Export controls
+  document.getElementById("select-export-scope")?.addEventListener("change", updateExportPreview);
+  document.getElementById("select-export-format")?.addEventListener("change", updateExportPreview);
+
+  document.getElementById("btn-copy-export")?.addEventListener("click", async () => {
+    const preview = document.getElementById("output-export-preview");
+    if (!preview || !preview.value) {
+      showToast("No hay pestañas para copiar");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(preview.value);
+      showToast("Copiado al portapapeles");
+    } catch {
+      preview.select();
+      document.execCommand("copy");
+      showToast("Copiado al portapapeles");
+    }
+  });
+
+  document.getElementById("btn-download-export")?.addEventListener("click", () => {
+    if (!currentState) return;
+    const scope = document.getElementById("select-export-scope")?.value || "__all__";
+    const format = document.getElementById("select-export-format")?.value || "onetab";
+    const out = buildExportOutput(currentState, scope, format);
+    if (!out.text) {
+      showToast("No hay pestañas para exportar");
+      return;
+    }
+
+    const blob = new Blob([out.text], { type: `${out.mime};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `organizate-tabs-${getTodayKey()}.${out.ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exportado (.${out.ext})`);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Feature 4: Focus Ambient Sound Module                                     */
+/* -------------------------------------------------------------------------- */
+
+function bindSoundModule() {
+  const drawer = document.getElementById("sound-config-drawer");
+  const expandBtn = document.getElementById("btn-toggle-sound-panel");
+  const quickBtn = document.getElementById("btn-sound-quick-toggle");
+  const soundGrid = document.getElementById("sound-grid");
+  const volSlider = document.getElementById("sound-volume-range");
+  const volLabel = document.getElementById("sound-volume-value");
+  const syncSwitch = document.getElementById("switch-sound-sync");
+  const sidebarPauseBtn = document.getElementById("btn-sidebar-sound-pause");
+
+  expandBtn?.addEventListener("click", () => {
+    if (!drawer) return;
+    drawer.hidden = !drawer.hidden;
+    expandBtn.setAttribute("aria-expanded", String(!drawer.hidden));
+  });
+
+  const handleTogglePlay = async () => {
+    const active = currentState?.soundSettings?.activeSounds || [];
+    if (!ambientAudio.isPlaying && active.length === 0) {
+      const next = await updateState((s) => {
+        s.soundSettings.activeSounds = ["rain"];
+        return s;
+      });
+      ambientAudio.setActiveSounds(["rain"]);
+      ambientAudio.play();
+      renderAll(next);
+      return;
+    }
+    ambientAudio.toggle();
+    if (currentState) renderSoundUI(currentState);
+  };
+
+  quickBtn?.addEventListener("click", handleTogglePlay);
+  sidebarPauseBtn?.addEventListener("click", () => {
+    ambientAudio.pause();
+    if (currentState) renderSoundUI(currentState);
+  });
+
+  soundGrid?.addEventListener("click", async (e) => {
+    const pill = e.target.closest(".js-toggle-sound");
+    if (!pill) return;
+    const soundId = pill.dataset.soundId;
+    if (!soundId) return;
+
+    let turnedOn = false;
+    let remainingCount = 0;
+
+    const next = await updateState((s) => {
+      const set = new Set(s.soundSettings.activeSounds || []);
+      if (set.has(soundId)) {
+        set.delete(soundId);
+      } else {
+        set.add(soundId);
+        turnedOn = true;
+      }
+      s.soundSettings.activeSounds = [...set];
+      remainingCount = s.soundSettings.activeSounds.length;
+      return s;
+    });
+
+    ambientAudio.setActiveSounds(next.soundSettings.activeSounds);
+    if (turnedOn && !ambientAudio.isPlaying) {
+      ambientAudio.play();
+    } else if (remainingCount === 0 && ambientAudio.isPlaying) {
+      ambientAudio.pause();
+    }
+    renderAll(next);
+  });
+
+  let volDebounce = null;
+  volSlider?.addEventListener("input", () => {
+    const pct = Number(volSlider.value) || 0;
+    const vol = pct / 100;
+    if (volLabel) volLabel.textContent = `${pct}%`;
+    ambientAudio.setVolume(vol);
+
+    const chip = document.getElementById("sound-status-chip");
+    if (chip && ambientAudio.isPlaying && currentState) {
+      chip.textContent = `${getActiveSoundsSummary(currentState.soundSettings)} · ${pct}%`;
+    }
+
+    clearTimeout(volDebounce);
+    volDebounce = setTimeout(async () => {
+      await updateState((s) => {
+        s.soundSettings.volume = vol;
+        return s;
+      });
+    }, 180);
+  });
+
+  syncSwitch?.addEventListener("click", async () => {
+    const next = await updateState((s) => {
+      s.soundSettings.syncWithPomodoro = !s.soundSettings.syncWithPomodoro;
+      return s;
+    });
+    renderAll(next);
+    showToast(
+      next.soundSettings.syncWithPomodoro
+        ? "El sonido seguirá tus bloques de enfoque"
+        : "Control manual de sonido activado"
+    );
+  });
+
+  window.addEventListener("beforeunload", () => {
+    ambientAudio.pause();
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Drag & Drop Task Prioritization                                           */
+/* -------------------------------------------------------------------------- */
+
+function bindTaskDragAndDrop() {
+  let draggedTaskId = null;
+  let dropTargetId = null;
+  let dropPosition = "before"; // "before" | "after"
+
+  const clearIndicators = () => {
+    document.querySelectorAll(".js-sortable-tasks .list-row").forEach((el) => {
+      el.classList.remove("drop-before", "drop-after", "is-dragging");
+    });
+  };
+
+  document.addEventListener("dragstart", (e) => {
+    const row = e.target.closest(".js-sortable-tasks .list-row[draggable='true']");
+    if (!row) return;
+    draggedTaskId = row.dataset.taskId;
+    if (!draggedTaskId) return;
+    row.classList.add("is-dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", draggedTaskId);
+    }
+  });
+
+  document.addEventListener("dragover", (e) => {
+    if (!draggedTaskId) return;
+    const row = e.target.closest(".js-sortable-tasks .list-row[data-task-id]");
+    if (!row || row.dataset.taskId === draggedTaskId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+
+    const rect = row.getBoundingClientRect();
+    const pos = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+
+    if (dropTargetId !== row.dataset.taskId || dropPosition !== pos) {
+      document.querySelectorAll(".js-sortable-tasks .drop-before, .js-sortable-tasks .drop-after").forEach((el) => {
+        el.classList.remove("drop-before", "drop-after");
+      });
+      dropTargetId = row.dataset.taskId;
+      dropPosition = pos;
+      row.classList.add(pos === "before" ? "drop-before" : "drop-after");
+    }
+  });
+
+  document.addEventListener("drop", async (e) => {
+    if (!draggedTaskId) return;
+    const list = e.target.closest(".js-sortable-tasks");
+    const row = e.target.closest(".js-sortable-tasks .list-row[data-task-id]");
+    if (!list || !row) {
+      clearIndicators();
+      draggedTaskId = null;
+      return;
+    }
+    e.preventDefault();
+
+    const sourceId = draggedTaskId;
+    const targetId = row.dataset.taskId;
+    const pos = dropPosition;
+    clearIndicators();
+    draggedTaskId = null;
+    dropTargetId = null;
+
+    if (!sourceId || !targetId || sourceId === targetId) return;
+
+    // If reordered inside Project view, switch sort to manual so the new order stays visible
+    if (list.dataset.listScope === "project" && projectTaskSort !== "manual") {
+      projectTaskSort = "manual";
+      const sortSel = document.getElementById("select-project-sort");
+      if (sortSel) sortSel.value = "manual";
+    }
+
+    const next = await updateState((s) => {
+      const fromIdx = s.tasks.findIndex((t) => t.id === sourceId);
+      if (fromIdx === -1) return s;
+      const [moved] = s.tasks.splice(fromIdx, 1);
+      const targetIdx = s.tasks.findIndex((t) => t.id === targetId);
+      if (targetIdx === -1) {
+        s.tasks.unshift(moved);
+      } else {
+        const insertAt = pos === "after" ? targetIdx + 1 : targetIdx;
+        s.tasks.splice(insertAt, 0, moved);
+      }
+      return s;
+    });
+
+    renderAll(next);
+  });
+
+  document.addEventListener("dragend", () => {
+    clearIndicators();
+    draggedTaskId = null;
+    dropTargetId = null;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Boot                                                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -1162,11 +2883,28 @@ async function init() {
   bindEvents();
   bindThemeSwitch();
   bindTabPicker();
-
-  const initialHash = window.location.hash.replace(/^#/, "");
-  setView(VIEWS.includes(initialHash) ? initialHash : "today");
+  bindPomodoroConfig();
+  bindProjects();
+  bindTabsImportExport();
+  bindSoundModule();
+  bindTaskDragAndDrop();
 
   const state = await getState();
+  currentState = state;
+
+  const initialHash = window.location.hash.replace(/^#/, "");
+  if (initialHash.startsWith("project/")) {
+    const pid = initialHash.slice("project/".length);
+    if ((state.projects || []).some((p) => p.id === pid)) {
+      activeProjectId = pid;
+      setView("project", pid);
+    } else {
+      setView("today");
+    }
+  } else {
+    setView(VIEWS.includes(initialHash) && initialHash !== "project" ? initialHash : "today");
+  }
+
   renderAll(state);
 
   subscribeState((updated) => renderAll(updated));
@@ -1175,7 +2913,9 @@ async function init() {
     updateLiveClock();
     if (currentState?.pomodoro?.status === "running") {
       const formatted = formatTimer(computeRemainingSeconds(currentState.pomodoro));
-      document.getElementById("dash-pomo-display").textContent = formatted;
+      const clockEl = document.getElementById("dash-pomo-display");
+      clockEl.textContent = formatted;
+      clockEl.classList.toggle("is-long", formatted.length > 5);
       document.getElementById("sidebar-pomo-time").textContent = formatted;
     }
   }, 500);

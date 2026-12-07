@@ -34,6 +34,9 @@ export function createDefaultState() {
         title: "Definir la prioridad principal del día",
         completed: false,
         goalId: "goal_focus_blocks",
+        projectId: "proj_general",
+        priority: "high",
+        dueDate: today,
         createdAt: Date.now(),
       },
       {
@@ -41,6 +44,18 @@ export function createDefaultState() {
         title: "Cerrar pestañas abiertas y agruparlas por proyecto",
         completed: false,
         goalId: null,
+        projectId: "proj_general",
+        priority: "medium",
+        dueDate: null,
+        createdAt: Date.now(),
+      },
+    ],
+    projects: [
+      {
+        id: "proj_general",
+        name: "Personal",
+        color: "sage",
+        description: "Pendientes clave y rutinas personales.",
         createdAt: Date.now(),
       },
     ],
@@ -99,6 +114,7 @@ export function createDefaultState() {
       focusMinutes: 25,
       shortBreakMinutes: 5,
       longBreakMinutes: 15,
+      freeFocusMinutes: 120,
       remainingSeconds: 25 * 60,
       endTime: null,
       completedSessionsToday: 0,
@@ -114,6 +130,12 @@ export function createDefaultState() {
       closeTabsOnCollapse: true,
       openDashboardOnCollapse: true,
       showNotifications: true,
+    },
+    soundSettings: {
+      volume: 0.45,
+      activeSounds: ["rain"],
+      syncWithPomodoro: false,
+      chimeOnComplete: true,
     },
   };
 }
@@ -138,13 +160,33 @@ function mergeWithDefaults(stored) {
     pomodoro.lastSessionDate = today;
   }
 
+  const tasks = Array.isArray(stored.tasks)
+    ? stored.tasks.map((t) => ({
+        projectId: null,
+        priority: "medium",
+        dueDate: null,
+        ...t,
+      }))
+    : defaults.tasks;
+
+  const projects = Array.isArray(stored.projects) ? stored.projects : [];
+
   return {
     ...defaults,
     ...stored,
     dailyGoal,
+    tasks,
+    projects,
     pomodoro,
     blockerSettings: { ...defaults.blockerSettings, ...(stored.blockerSettings || {}) },
     settings: { ...defaults.settings, ...(stored.settings || {}) },
+    soundSettings: {
+      ...defaults.soundSettings,
+      ...(stored.soundSettings || {}),
+      activeSounds: Array.isArray(stored.soundSettings?.activeSounds)
+        ? stored.soundSettings.activeSounds
+        : defaults.soundSettings.activeSounds,
+    },
     timeTracking: stored.timeTracking || defaults.timeTracking,
   };
 }

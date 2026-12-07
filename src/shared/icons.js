@@ -26,6 +26,20 @@ export const ICONS = {
   search: `<svg class="icon" ${BASE}><circle cx="9" cy="9" r="5.25"/><path d="M13 13l3.25 3.25"/></svg>`,
   close: `<svg class="icon icon-sm" ${BASE}><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>`,
   chevron: `<svg class="icon icon-sm" ${BASE}><path d="M5.5 8l4.5 4.5L14.5 8"/></svg>`,
+  sliders: `<svg class="icon" ${BASE}><path d="M4 6h12M4 10h12M4 14h12"/><circle cx="7.5" cy="6" r="1.5" fill="var(--bg-surface)"/><circle cx="13" cy="10" r="1.5" fill="var(--bg-surface)"/><circle cx="9" cy="14" r="1.5" fill="var(--bg-surface)"/></svg>`,
+  volume: `<svg class="icon" ${BASE}><path d="M4 8.25h2.75L10.5 5v10l-3.75-3.25H4a.75.75 0 0 1-.75-.75V9a.75.75 0 0 1 .75-.75z"/><path d="M13.25 7.5a3.5 3.5 0 0 1 0 5"/><path d="M15.25 5.5a6.25 6.25 0 0 1 0 9"/></svg>`,
+  volumeOff: `<svg class="icon" ${BASE}><path d="M4 8.25h2.75L10.5 5v10l-3.75-3.25H4a.75.75 0 0 1-.75-.75V9a.75.75 0 0 1 .75-.75z"/><path d="M13.5 8l3.5 4M17 8l-3.5 4"/></svg>`,
+  rain: `<svg class="icon" ${BASE}><path d="M5.5 11.5h9a2.75 2.75 0 0 0 .4-5.47A4 4 0 0 0 7.1 5.5a3 3 0 0 0-1.6 6z"/><path d="M7 14l-.75 2.25M10.25 14l-.75 2.25M13.5 14l-.75 2.25"/></svg>`,
+  waves: `<svg class="icon" ${BASE}><path d="M3 8.25c1.5-1.25 3-1.25 4.5 0s3 1.25 4.5 0 3-1.25 5 0"/><path d="M3 12.25c1.5-1.25 3-1.25 4.5 0s3 1.25 4.5 0 3-1.25 5 0"/></svg>`,
+  book: `<svg class="icon" ${BASE}><path d="M3.75 5.25A2.25 2.25 0 0 1 6 3h4v13H6a2.25 2.25 0 0 0-2.25 2.25V5.25z"/><path d="M16.25 5.25A2.25 2.25 0 0 0 14 3h-4v13h4a2.25 2.25 0 0 1 2.25 2.25V5.25z"/></svg>`,
+  waveform: `<svg class="icon" ${BASE}><path d="M3.5 10v0M6.5 7v6M10 4.5v11M13.5 7v6M16.5 10v0"/></svg>`,
+  transfer: `<svg class="icon" ${BASE}><path d="M6.5 4.5v11M4 7l2.5-2.5L9 7"/><path d="M13.5 15.5v-11M11 13l2.5 2.5L16 13"/></svg>`,
+  download: `<svg class="icon" ${BASE}><path d="M10 4v8.5M6.75 9.5L10 12.75l3.25-3.25"/><path d="M4.25 14.5v1a1 1 0 0 0 1 1h9.5a1 1 0 0 0 1-1v-1"/></svg>`,
+  upload: `<svg class="icon" ${BASE}><path d="M10 12.75V4.25M6.75 7.25L10 4l3.25 3.25"/><path d="M4.25 14.5v1a1 1 0 0 0 1 1h9.5a1 1 0 0 0 1-1v-1"/></svg>`,
+  copy: `<svg class="icon icon-sm" ${BASE}><rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v6A1.5 1.5 0 0 0 5.5 13H7"/></svg>`,
+  calendar: `<svg class="icon icon-sm" ${BASE}><rect x="3.5" y="4.5" width="13" height="12" rx="1.75"/><path d="M3.5 8.5h13M7 3v3M13 3v3"/></svg>`,
+  edit: `<svg class="icon icon-sm" ${BASE}><path d="M13.25 4.25l2.5 2.5-8.5 8.5H4.75v-2.5l8.5-8.5z"/></svg>`,
+  grip: `<svg class="icon icon-sm" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7.5" cy="5.5" r="1.25"/><circle cx="12.5" cy="5.5" r="1.25"/><circle cx="7.5" cy="10" r="1.25"/><circle cx="12.5" cy="10" r="1.25"/><circle cx="7.5" cy="14.5" r="1.25"/><circle cx="12.5" cy="14.5" r="1.25"/></svg>`,
 };
 
 export function icon(name) {

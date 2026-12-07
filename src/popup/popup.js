@@ -27,8 +27,6 @@ const el = {
   switchBlocker: document.getElementById("switch-blocker"),
   blockerStatusText: document.getElementById("blocker-status-text"),
   btnViewTasks: document.getElementById("btn-view-tasks"),
-  btnToggleGoal: document.getElementById("btn-toggle-goal"),
-  inputDailyGoal: document.getElementById("input-daily-goal"),
   popupTaskList: document.getElementById("popup-task-list"),
   formQuickTask: document.getElementById("form-quick-task"),
   inputQuickTask: document.getElementById("input-quick-task"),
@@ -84,6 +82,17 @@ function computeRemainingSeconds(pomodoro) {
   return pomodoro.remainingSeconds;
 }
 
+function isFocusMode(mode) {
+  return mode === "focus" || mode === "freeFocus";
+}
+
+function getModeMinutes(p, mode = p.mode) {
+  if (mode === "shortBreak") return p.shortBreakMinutes || 5;
+  if (mode === "longBreak") return p.longBreakMinutes || 15;
+  if (mode === "freeFocus") return p.freeFocusMinutes || 120;
+  return p.focusMinutes || 25;
+}
+
 function renderPomodoro(state) {
   const { pomodoro } = state;
   el.modeTabs.forEach((btn) => {
@@ -91,7 +100,9 @@ function renderPomodoro(state) {
   });
 
   el.pomoSessions.textContent = `${pomodoro.completedSessionsToday} hoy`;
-  el.pomoDisplay.textContent = formatTimer(computeRemainingSeconds(pomodoro));
+  const formatted = formatTimer(computeRemainingSeconds(pomodoro));
+  el.pomoDisplay.textContent = formatted;
+  el.pomoDisplay.classList.toggle("is-long", formatted.length > 5);
 
   const running = pomodoro.status === "running";
   el.iconPomoToggle.innerHTML = icon(running ? "pause" : "play");
@@ -105,7 +116,7 @@ function renderBlocker(state) {
 
   if (!blockerSettings.enabled) {
     el.blockerStatusText.textContent = "Desactivado";
-  } else if (blockerSettings.onlyDuringFocus && !(pomodoro.status === "running" && pomodoro.mode === "focus")) {
+  } else if (blockerSettings.onlyDuringFocus && !(pomodoro.status === "running" && isFocusMode(pomodoro.mode))) {
     el.blockerStatusText.textContent = `En espera (${enabledCount} sitios)`;
   } else {
     el.blockerStatusText.textContent = `Activo (${enabledCount} sitios)`;
@@ -113,17 +124,10 @@ function renderBlocker(state) {
 }
 
 function renderGoalAndTasks(state) {
-  const { dailyGoal, tasks } = state;
-  if (document.activeElement !== el.inputDailyGoal) {
-    el.inputDailyGoal.value = dailyGoal.text || "";
-  }
-  el.inputDailyGoal.classList.toggle("done", Boolean(dailyGoal.completed && dailyGoal.text));
-  el.btnToggleGoal.setAttribute("aria-checked", String(Boolean(dailyGoal.completed)));
-  el.btnToggleGoal.innerHTML = dailyGoal.completed ? icon("check") : "";
-
+  const { tasks } = state;
   const visibleTasks = [...tasks]
     .sort((a, b) => Number(a.completed) - Number(b.completed))
-    .slice(0, 4);
+    .slice(0, 5);
 
   if (visibleTasks.length === 0) {
     el.popupTaskList.innerHTML = `<li class="empty-state" style="padding: 12px 4px;">Sin tareas pendientes.</li>`;
@@ -214,13 +218,7 @@ function bindEvents() {
           s.pomodoro.mode = mode;
           s.pomodoro.status = "idle";
           s.pomodoro.endTime = null;
-          const mins =
-            mode === "shortBreak"
-              ? s.pomodoro.shortBreakMinutes
-              : mode === "longBreak"
-              ? s.pomodoro.longBreakMinutes
-              : s.pomodoro.focusMinutes;
-          s.pomodoro.remainingSeconds = mins * 60;
+          s.pomodoro.remainingSeconds = getModeMinutes(s.pomodoro, mode) * 60;
           return s;
         });
         render(next);
@@ -256,15 +254,9 @@ function bindEvents() {
       render(res.state);
     } else {
       const next = await updateState((s) => {
-        const mins =
-          s.pomodoro.mode === "shortBreak"
-            ? s.pomodoro.shortBreakMinutes
-            : s.pomodoro.mode === "longBreak"
-            ? s.pomodoro.longBreakMinutes
-            : s.pomodoro.focusMinutes;
         s.pomodoro.status = "idle";
         s.pomodoro.endTime = null;
-        s.pomodoro.remainingSeconds = mins * 60;
+        s.pomodoro.remainingSeconds = getModeMinutes(s.pomodoro) * 60;
         return s;
       });
       render(next);
@@ -301,33 +293,21 @@ function bindEvents() {
     showToast(next.blockerSettings.enabled ? "Bloqueador activado" : "Bloqueador desactivado");
   });
 
-  let goalDebounce = null;
-  el.inputDailyGoal.addEventListener("input", () => {
-    clearTimeout(goalDebounce);
-    goalDebounce = setTimeout(async () => {
-      const text = el.inputDailyGoal.value.trim();
-      await updateState((s) => {
-        s.dailyGoal = { date: getTodayKey(), text, completed: text ? s.dailyGoal.completed : false };
-        return s;
-      });
-    }, 220);
-  });
-
-  el.btnToggleGoal.addEventListener("click", async () => {
-    if (!el.inputDailyGoal.value.trim()) return;
-    const next = await updateState((s) => {
-      s.dailyGoal.completed = !s.dailyGoal.completed;
-      return s;
-    });
-    render(next);
-  });
-
   el.formQuickTask.addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = el.inputQuickTask.value.trim();
     if (!title) return;
     const next = await updateState((s) => {
-      s.tasks.unshift({ id: uid("task"), title, completed: false, goalId: null, createdAt: Date.now() });
+      s.tasks.unshift({
+        id: uid("task"),
+        title,
+        completed: false,
+        goalId: null,
+        projectId: null,
+        priority: "medium",
+        dueDate: null,
+        createdAt: Date.now(),
+      });
       return s;
     });
     el.inputQuickTask.value = "";
@@ -396,7 +376,9 @@ async function init() {
 
   tickInterval = setInterval(() => {
     if (currentState?.pomodoro?.status === "running") {
-      el.pomoDisplay.textContent = formatTimer(computeRemainingSeconds(currentState.pomodoro));
+      const formatted = formatTimer(computeRemainingSeconds(currentState.pomodoro));
+      el.pomoDisplay.textContent = formatted;
+      el.pomoDisplay.classList.toggle("is-long", formatted.length > 5);
     }
   }, 500);
 }

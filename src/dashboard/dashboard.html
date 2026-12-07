@@ -18,34 +18,73 @@
           <span class="brand-name">Organizate</span>
         </div>
 
-        <nav class="sidebar-nav">
-          <button class="nav-item" data-view="today" aria-current="page" type="button">
-            <span class="nav-icon" data-icon="sun"></span>
-            <span>Hoy</span>
-          </button>
-          <button class="nav-item" data-view="tabs" type="button">
-            <span class="nav-icon" data-icon="layers"></span>
-            <span>Pestañas y grupos</span>
-            <span id="nav-tabs-count" class="nav-count font-mono">0</span>
-          </button>
-          <button class="nav-item" data-view="tasks" type="button">
-            <span class="nav-icon" data-icon="target"></span>
-            <span>Metas y tareas</span>
-            <span id="nav-tasks-count" class="nav-count font-mono">0</span>
-          </button>
-          <button class="nav-item" data-view="time" type="button">
-            <span class="nav-icon" data-icon="chart"></span>
-            <span>Tiempo</span>
-          </button>
-          <button class="nav-item" data-view="shield" type="button">
-            <span class="nav-icon" data-icon="shield"></span>
-            <span>Bloqueador y favoritos</span>
-          </button>
-        </nav>
+        <div class="sidebar-scroll">
+          <nav class="sidebar-nav">
+            <button class="nav-item" data-view="today" aria-current="page" type="button">
+              <span class="nav-icon" data-icon="sun"></span>
+              <span>Hoy</span>
+            </button>
+            <button class="nav-item" data-view="tabs" type="button">
+              <span class="nav-icon" data-icon="layers"></span>
+              <span>Pestañas y grupos</span>
+              <span id="nav-tabs-count" class="nav-count font-mono">0</span>
+            </button>
+            <button class="nav-item" data-view="tasks" type="button">
+              <span class="nav-icon" data-icon="target"></span>
+              <span>Metas y tareas</span>
+              <span id="nav-tasks-count" class="nav-count font-mono">0</span>
+            </button>
+            <button class="nav-item" data-view="time" type="button">
+              <span class="nav-icon" data-icon="chart"></span>
+              <span>Tiempo</span>
+            </button>
+            <button class="nav-item" data-view="shield" type="button">
+              <span class="nav-icon" data-icon="shield"></span>
+              <span>Bloqueador y favoritos</span>
+            </button>
+          </nav>
+
+          <!-- Projects List -->
+          <div class="sidebar-projects" aria-label="Proyectos">
+            <div class="sidebar-section-head">
+              <span class="section-label">Proyectos</span>
+              <button id="btn-sidebar-add-project" class="sidebar-add-btn" type="button" title="Nuevo proyecto" aria-label="Nuevo proyecto">
+                <span data-icon="plus"></span>
+              </button>
+            </div>
+
+            <form id="form-sidebar-new-project" class="sidebar-project-form" hidden>
+              <input id="input-sidebar-project-name" class="input input-compact" type="text" placeholder="Nombre del proyecto..." maxlength="40" required autocomplete="off" />
+              <div class="color-swatches" role="radiogroup" aria-label="Color del proyecto">
+                <button class="color-swatch dot-sage" data-color="sage" type="button" aria-checked="true" role="radio" title="Salvia"></button>
+                <button class="color-swatch dot-slate" data-color="slate" type="button" aria-checked="false" role="radio" title="Pizarra"></button>
+                <button class="color-swatch dot-ochre" data-color="ochre" type="button" aria-checked="false" role="radio" title="Ocre"></button>
+                <button class="color-swatch dot-lavender" data-color="lavender" type="button" aria-checked="false" role="radio" title="Lavanda"></button>
+                <button class="color-swatch dot-clay" data-color="clay" type="button" aria-checked="false" role="radio" title="Arcilla"></button>
+              </div>
+              <div class="sidebar-project-form-actions">
+                <button id="btn-cancel-sidebar-project" class="btn btn-ghost btn-sm" type="button">Cancelar</button>
+                <button class="btn btn-primary btn-sm" type="submit">Crear</button>
+              </div>
+            </form>
+
+            <ul id="sidebar-projects-list" class="project-nav-list"></ul>
+          </div>
+        </div>
 
         <div id="sidebar-pomo-pill" class="sidebar-pomo" hidden>
-          <span class="badge badge-sage">Enfoque</span>
+          <span id="sidebar-pomo-badge" class="badge badge-sage">Enfoque</span>
           <span id="sidebar-pomo-time" class="font-mono">25:00</span>
+        </div>
+
+        <div id="sidebar-sound-pill" class="sidebar-pomo sidebar-sound-pill" hidden>
+          <span class="sidebar-sound-info">
+            <span data-icon="volume"></span>
+            <span id="sidebar-sound-label" class="sidebar-sound-name">Lluvia</span>
+          </span>
+          <button id="btn-sidebar-sound-pause" class="btn btn-icon btn-ghost" type="button" title="Pausar sonido" aria-label="Pausar sonido">
+            <span data-icon="pause"></span>
+          </button>
         </div>
 
         <div class="sidebar-footer">
@@ -78,34 +117,35 @@
               <div id="live-clock" class="live-clock font-mono">09:00</div>
             </header>
 
-            <div class="daily-focus-block">
-              <span class="section-label">Prioridad principal de hoy</span>
-              <div class="daily-focus-input-row">
-                <button id="dash-toggle-goal" class="check-btn check-lg" role="checkbox" aria-checked="false" aria-label="Completar prioridad del día" type="button"></button>
-                <input
-                  id="dash-daily-goal"
-                  class="daily-focus-input"
-                  type="text"
-                  placeholder="¿Qué única cosa hará que hoy valga la pena?"
-                  maxlength="140"
-                />
-              </div>
-            </div>
-
             <div class="today-grid">
               <!-- Pomodoro Widget -->
               <div class="surface panel pomo-panel">
                 <div class="panel-head">
                   <div class="mode-tabs" role="tablist">
                     <button class="mode-tab" data-mode="focus" role="tab" aria-selected="true" type="button">Enfoque</button>
-                    <button class="mode-tab" data-mode="shortBreak" role="tab" aria-selected="false" type="button">Pausa corta</button>
-                    <button class="mode-tab" data-mode="longBreak" role="tab" aria-selected="false" type="button">Pausa larga</button>
+                    <button class="mode-tab" data-mode="shortBreak" role="tab" aria-selected="false" type="button">Pausa</button>
+                    <button class="mode-tab" data-mode="longBreak" role="tab" aria-selected="false" type="button">Larga</button>
+                    <button class="mode-tab" data-mode="freeFocus" role="tab" aria-selected="false" type="button">Foco libre</button>
                   </div>
-                  <span id="dash-pomo-sessions" class="badge badge-neutral font-mono">0 bloques</span>
+                  <div class="pomo-head-right">
+                    <span id="dash-pomo-sessions" class="badge badge-neutral font-mono">0 bloques</span>
+                    <button id="btn-toggle-pomo-edit" class="btn btn-icon btn-ghost" type="button" title="Editar tiempos del reloj" aria-label="Editar tiempos del reloj" aria-expanded="false">
+                      <span data-icon="sliders"></span>
+                    </button>
+                  </div>
                 </div>
 
                 <div class="pomo-stage">
-                  <div id="dash-pomo-display" class="pomo-clock font-mono">25:00</div>
+                  <button id="dash-pomo-display" class="pomo-clock pomo-clock-btn font-mono" type="button" title="Haz clic para ajustar el tiempo">25:00</button>
+                  <div id="free-focus-strip" class="free-focus-strip" hidden>
+                    <span class="setting-sub">Bloque continuo sin pausas:</span>
+                    <div class="pomo-presets">
+                      <button class="btn btn-secondary btn-sm js-free-preset font-mono" data-minutes="60" type="button">1h</button>
+                      <button class="btn btn-secondary btn-sm js-free-preset font-mono" data-minutes="120" type="button">2h</button>
+                      <button class="btn btn-secondary btn-sm js-free-preset font-mono" data-minutes="180" type="button">3h</button>
+                      <button class="btn btn-secondary btn-sm js-free-preset font-mono" data-minutes="240" type="button">4h</button>
+                    </div>
+                  </div>
                   <div class="pomo-btn-row">
                     <button id="dash-pomo-toggle" class="btn btn-primary" type="button">
                       <span id="dash-pomo-icon"></span>
@@ -115,27 +155,119 @@
                   </div>
                 </div>
 
+                <!-- Inline Clock Editor (adapts to Pomodoro vs Foco libre) -->
+                <form id="pomo-inline-config" class="pomo-inline-config" hidden>
+                  <div id="inline-edit-pomodoro" class="inline-edit-pane">
+                    <div class="pomo-presets-row">
+                      <span class="field-label" style="margin:0;">Presets Pomodoro</span>
+                      <div class="pomo-presets">
+                        <button class="btn btn-ghost btn-sm js-pomo-preset font-mono" data-focus="25" data-short="5" data-long="15" type="button">25/5/15</button>
+                        <button class="btn btn-ghost btn-sm js-pomo-preset font-mono" data-focus="50" data-short="10" data-long="20" type="button">50/10/20</button>
+                        <button class="btn btn-ghost btn-sm js-pomo-preset font-mono" data-focus="15" data-short="3" data-long="10" type="button">15/3/10</button>
+                      </div>
+                    </div>
+                    <div class="pomo-inputs-grid">
+                      <div>
+                        <label class="field-label" for="inline-pomo-focus">Enfoque (min)</label>
+                        <input id="inline-pomo-focus" class="input font-mono" type="number" min="1" max="180" value="25" />
+                      </div>
+                      <div>
+                        <label class="field-label" for="inline-pomo-short">Pausa (min)</label>
+                        <input id="inline-pomo-short" class="input font-mono" type="number" min="1" max="60" value="5" />
+                      </div>
+                      <div>
+                        <label class="field-label" for="inline-pomo-long">Larga (min)</label>
+                        <input id="inline-pomo-long" class="input font-mono" type="number" min="1" max="90" value="15" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div id="inline-edit-free" class="inline-edit-pane" hidden>
+                    <div class="pomo-presets-row">
+                      <span class="field-label" style="margin:0;">Duración de foco libre</span>
+                      <div class="pomo-presets">
+                        <button class="btn btn-ghost btn-sm js-free-preset font-mono" data-minutes="60" type="button">1h</button>
+                        <button class="btn btn-ghost btn-sm js-free-preset font-mono" data-minutes="120" type="button">2h</button>
+                        <button class="btn btn-ghost btn-sm js-free-preset font-mono" data-minutes="180" type="button">3h</button>
+                        <button class="btn btn-ghost btn-sm js-free-preset font-mono" data-minutes="240" type="button">4h</button>
+                      </div>
+                    </div>
+                    <div class="pomo-inputs-grid pomo-inputs-two">
+                      <div>
+                        <label class="field-label" for="inline-free-hours">Horas</label>
+                        <input id="inline-free-hours" class="input font-mono" type="number" min="0" max="12" value="2" />
+                      </div>
+                      <div>
+                        <label class="field-label" for="inline-free-mins">Minutos</label>
+                        <input id="inline-free-mins" class="input font-mono" type="number" min="0" max="59" value="0" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="create-actions">
+                    <button id="btn-cancel-pomo-edit" class="btn btn-ghost btn-sm" type="button">Cerrar</button>
+                    <button class="btn btn-primary btn-sm" type="submit">Aplicar</button>
+                  </div>
+                </form>
+
                 <hr class="divider" />
 
-                <div class="pomo-footer-row">
+                <div class="pomo-footer-stack">
                   <label class="inline-switch-label">
                     <span>Bloquear distracciones al enfocar</span>
                     <button id="dash-quick-blocker" class="switch" role="switch" aria-checked="false" type="button"></button>
                   </label>
+
+                  <!-- Focus Ambient Sound Strip -->
+                  <div class="sound-strip">
+                    <div class="sound-strip-head">
+                      <button id="btn-toggle-sound-panel" class="sound-expand-btn" type="button" aria-expanded="false">
+                        <span data-icon="volume"></span>
+                        <span>Sonido de enfoque</span>
+                        <span id="sound-status-chip" class="sound-status-text">Silencio</span>
+                        <span class="sound-chevron" data-icon="chevron"></span>
+                      </button>
+                      <button id="btn-sound-quick-toggle" class="btn btn-secondary btn-sm" type="button">
+                        <span id="sound-quick-icon"></span>
+                        <span id="sound-quick-label">Escuchar</span>
+                      </button>
+                    </div>
+
+                    <div id="sound-config-drawer" class="sound-drawer" hidden>
+                      <div id="sound-grid" class="sound-pills-grid"></div>
+                      <div class="sound-volume-row">
+                        <span class="field-label" style="margin:0;">Volumen</span>
+                        <input id="sound-volume-range" class="range-slider" type="range" min="0" max="100" value="45" aria-label="Volumen del sonido de enfoque" />
+                        <span id="sound-volume-value" class="font-mono sound-vol-num">45%</span>
+                      </div>
+                      <label class="inline-switch-label sound-sync-row">
+                        <span>Sincronizar con Pomodoro</span>
+                        <button id="switch-sound-sync" class="switch" role="switch" aria-checked="false" type="button"></button>
+                      </label>
+                      <p class="sound-hint">Puedes combinar capas (ej. Lluvia + Biblioteca). Se genera localmente sin internet.</p>
+                    </div>
+                  </div>
                 </div>
               </div>
 
               <!-- Quick Tasks Widget -->
               <div class="surface panel tasks-panel">
                 <div class="panel-head">
-                  <span class="section-label">Tareas pendientes</span>
+                  <div class="filter-pills" role="tablist" aria-label="Estado de tareas">
+                    <button class="filter-pill js-today-task-tab" data-today-task-tab="pending" role="tab" aria-pressed="true" type="button">
+                      Pendientes <span id="today-pending-count" class="tab-pill-count font-mono">0</span>
+                    </button>
+                    <button class="filter-pill js-today-task-tab" data-today-task-tab="done" role="tab" aria-pressed="false" type="button">
+                      Cumplidas <span id="today-done-count" class="tab-pill-count font-mono">0</span>
+                    </button>
+                  </div>
                   <button class="link-btn" data-goto="tasks" type="button">Gestionar</button>
                 </div>
 
-                <ul id="today-task-list" class="clean-list"></ul>
+                <ul id="today-task-list" class="clean-list today-task-scroll js-sortable-tasks" data-list-scope="today"></ul>
 
                 <form id="form-today-task" class="inline-add-form">
-                  <input id="input-today-task" class="input" type="text" placeholder="Añadir tarea..." maxlength="140" autocomplete="off" />
+                  <input id="input-today-task" class="input" type="text" placeholder="Añadir tarea... (arrastra para priorizar)" maxlength="140" autocomplete="off" />
                   <button class="btn btn-secondary" type="submit">Añadir</button>
                 </form>
               </div>
@@ -171,67 +303,183 @@
                 <span class="search-icon" data-icon="search"></span>
                 <input id="input-tab-search" class="input search-input" type="search" placeholder="Filtrar pestañas o dominios..." />
               </div>
-              <button id="btn-toggle-select-tabs" class="btn btn-primary" type="button">
-                <span data-icon="checkSquare"></span>
-                <span>Seleccionar pestañas</span>
-              </button>
-              <button id="btn-toggle-new-group" class="btn btn-secondary" type="button">
-                <span data-icon="plus"></span>
-                <span>Nuevo grupo</span>
-              </button>
             </div>
 
-            <!-- Collapsible New Group Form -->
-            <form id="form-new-group" class="surface create-box" hidden>
-              <div class="create-grid">
-                <div>
-                  <label class="field-label" for="input-group-name">Nombre del grupo</label>
-                  <input id="input-group-name" class="input" type="text" placeholder="Ej. Producto, Finanzas, Investigación" required maxlength="40" />
-                </div>
-                <div>
-                  <label class="field-label" for="input-group-domains">Dominios automáticos (opcional)</label>
-                  <input id="input-group-domains" class="input" type="text" placeholder="Ej. figma.com, linear.app" />
-                </div>
-                <div>
-                  <label class="field-label" for="select-group-color">Etiqueta</label>
-                  <select id="select-group-color" class="input">
-                    <option value="slate">Azul pizarra</option>
-                    <option value="sage">Verde salvia</option>
-                    <option value="ochre">Ocre cálido</option>
-                    <option value="lavender">Lavanda</option>
-                    <option value="clay">Arcilla</option>
-                  </select>
-                </div>
-              </div>
-              <div class="create-actions">
-                <button id="btn-cancel-group" class="btn btn-ghost" type="button">Cancelar</button>
-                <button class="btn btn-primary" type="submit">Crear grupo</button>
-              </div>
-            </form>
-
-            <!-- Lightweight tab picker: choose which open tabs to save -->
-            <div id="select-tabs-panel" class="surface create-box" hidden>
-              <div class="select-head">
-                <span class="section-label">Elegí qué pestañas abiertas guardar</span>
-                <div class="select-head-actions">
-                  <button id="btn-select-all-tabs" class="link-btn" type="button">Marcar todas</button>
-                  <button id="btn-select-none-tabs" class="link-btn" type="button">Ninguna</button>
-                </div>
-              </div>
-              <div class="select-group-row">
-                <label class="field-label" for="select-tabs-group">Guardar en</label>
-                <select id="select-tabs-group" class="input input-select">
-                  <option value="__auto__">Auto-agrupar por dominio</option>
-                </select>
-              </div>
-              <ul id="open-tabs-list" class="clean-list select-tabs-list"></ul>
-              <div class="create-actions">
-                <button id="btn-cancel-select-tabs" class="btn btn-ghost" type="button">Cancelar</button>
-                <button id="btn-save-selected-tabs" class="btn btn-primary" type="button">Guardar seleccionadas</button>
-              </div>
-            </div>
-
+            <!-- Saved Groups List (Primary Content First) -->
             <div id="groups-container" class="groups-stack"></div>
+
+            <!-- Collapsible Utilities Below Tabs List (Side-by-Side) -->
+            <div class="tabs-tools-grid">
+              <!-- Collapsible Tab Picker -->
+              <section id="card-select-tabs" class="surface collapsible-card is-collapsed">
+                <button id="btn-toggle-select-tabs" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="select-tabs-panel">
+                  <span class="collapsible-head-left">
+                    <span class="collapsible-icon" data-icon="checkSquare"></span>
+                    <span class="collapsible-title">Archivar pestañas específicas</span>
+                  </span>
+                  <span class="collapsible-chevron" data-icon="chevron"></span>
+                </button>
+                <div id="select-tabs-panel" class="collapsible-body">
+                  <div class="select-head">
+                    <span class="setting-sub">Archiva solo algunas pestañas sin cerrar el resto.</span>
+                    <div class="select-head-actions">
+                      <button id="btn-select-all-tabs" class="link-btn" type="button">Todas</button>
+                      <button id="btn-select-none-tabs" class="link-btn" type="button">Ninguna</button>
+                    </div>
+                  </div>
+                  <div class="select-group-row">
+                    <label class="field-label" for="select-tabs-group">Guardar en</label>
+                    <select id="select-tabs-group" class="input input-select">
+                      <option value="__auto__">Auto-agrupar por dominio</option>
+                    </select>
+                  </div>
+                  <ul id="open-tabs-list" class="clean-list select-tabs-list"></ul>
+                  <div class="create-actions">
+                    <button id="btn-refresh-open-tabs" class="btn btn-ghost btn-sm" type="button">Actualizar</button>
+                    <button id="btn-save-selected-tabs" class="btn btn-primary btn-sm" type="button">Guardar seleccionadas</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Collapsible New Group Form -->
+              <section id="card-new-group" class="surface collapsible-card is-collapsed">
+                <button id="btn-toggle-new-group" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="form-new-group">
+                  <span class="collapsible-head-left">
+                    <span class="collapsible-icon" data-icon="plus"></span>
+                    <span class="collapsible-title">Nuevo grupo</span>
+                  </span>
+                  <span class="collapsible-chevron" data-icon="chevron"></span>
+                </button>
+                <form id="form-new-group" class="collapsible-body">
+                  <div class="create-stack">
+                    <div>
+                      <label class="field-label" for="input-group-name">Nombre del grupo</label>
+                      <input id="input-group-name" class="input" type="text" placeholder="Ej. Producto, Finanzas, Investigación" required maxlength="40" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="input-group-domains">Dominios automáticos (opcional)</label>
+                      <input id="input-group-domains" class="input" type="text" placeholder="Ej. figma.com, linear.app" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="select-group-color">Etiqueta</label>
+                      <select id="select-group-color" class="input">
+                        <option value="slate">Azul pizarra</option>
+                        <option value="sage">Verde salvia</option>
+                        <option value="ochre">Ocre cálido</option>
+                        <option value="lavender">Lavanda</option>
+                        <option value="clay">Arcilla</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="create-actions">
+                    <button id="btn-cancel-group" class="btn btn-ghost btn-sm" type="button">Limpiar</button>
+                    <button class="btn btn-primary btn-sm" type="submit">Crear grupo</button>
+                  </div>
+                </form>
+              </section>
+            </div>
+
+            <!-- Import / Export Module (At the Very End, Collapsible) -->
+            <section id="card-tabs-io" class="surface collapsible-card is-collapsed tabs-io-section">
+              <button id="btn-toggle-io-tabs" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="tabs-io-panel">
+                <span class="collapsible-head-left">
+                  <span class="collapsible-icon" data-icon="transfer"></span>
+                  <span class="collapsible-title">Importar y exportar pestañas</span>
+                </span>
+                <span class="collapsible-chevron" data-icon="chevron"></span>
+              </button>
+              <div id="tabs-io-panel" class="collapsible-body io-panel">
+                <div class="select-head">
+                  <div class="mode-tabs" role="tablist" aria-label="Modo importar o exportar">
+                    <button class="mode-tab js-io-tab" data-io-tab="import" role="tab" aria-selected="true" type="button">Importar</button>
+                    <button class="mode-tab js-io-tab" data-io-tab="export" role="tab" aria-selected="false" type="button">Exportar</button>
+                  </div>
+                </div>
+
+                <!-- Import Pane -->
+                <div id="io-pane-import" class="io-pane">
+                  <div class="io-sub-row">
+                    <div class="filter-pills" role="group" aria-label="Origen de importación">
+                      <button class="filter-pill js-import-mode" data-import-mode="urls" aria-pressed="true" type="button">Lista de URLs</button>
+                      <button class="filter-pill js-import-mode" data-import-mode="file" aria-pressed="false" type="button">Archivo JSON / TXT</button>
+                    </div>
+                  </div>
+
+                  <!-- Paste URLs -->
+                  <div id="import-mode-urls" class="io-sub-pane">
+                    <label class="field-label" for="input-import-urls">Pega una URL por línea (soporta URL pura, <code>url | título</code> tipo OneTab o Markdown)</label>
+                    <textarea id="input-import-urls" class="input io-textarea font-mono" rows="5" placeholder="https://github.com/usuario/proyecto | Repo principal&#10;https://linear.app&#10;developer.mozilla.org"></textarea>
+                    <div class="io-dest-grid">
+                      <div>
+                        <label class="field-label" for="select-import-group">Guardar en</label>
+                        <select id="select-import-group" class="input"></select>
+                      </div>
+                      <div id="import-new-group-wrap" hidden>
+                        <label class="field-label" for="input-import-new-group">Nombre del nuevo grupo</label>
+                        <input id="input-import-new-group" class="input" type="text" placeholder="Ej. Referencias, Research" maxlength="40" />
+                      </div>
+                    </div>
+                    <div class="io-footer-bar">
+                      <span id="import-urls-counter" class="setting-sub font-mono">0 URLs detectadas</span>
+                      <button id="btn-run-import-urls" class="btn btn-primary" type="button">
+                        <span data-icon="upload"></span>
+                        <span>Importar URLs</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Upload JSON / TXT file -->
+                  <div id="import-mode-file" class="io-sub-pane" hidden>
+                    <div class="io-file-row">
+                      <input id="input-import-file" class="input io-file-input" type="file" accept=".json,.txt,.md,application/json,text/plain" />
+                      <select id="select-import-strategy" class="input input-select" aria-label="Estrategia al importar JSON">
+                        <option value="merge">Combinar sin duplicados</option>
+                        <option value="replace">Reemplazar grupos</option>
+                      </select>
+                    </div>
+                    <p id="import-file-summary" class="setting-sub">Selecciona un respaldo <code>.json</code> de Organizate o un archivo <code>.txt</code> con una lista de URLs.</p>
+                    <div class="create-actions">
+                      <button id="btn-run-import-file" class="btn btn-primary" type="button" disabled>
+                        <span data-icon="upload"></span>
+                        <span>Importar archivo</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Export Pane -->
+                <div id="io-pane-export" class="io-pane" hidden>
+                  <div class="io-dest-grid">
+                    <div>
+                      <label class="field-label" for="select-export-scope">Qué exportar</label>
+                      <select id="select-export-scope" class="input"></select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="select-export-format">Formato</label>
+                      <select id="select-export-format" class="input">
+                        <option value="onetab">Lista de URLs con título (url | título)</option>
+                        <option value="urls">Solo URLs (una por línea)</option>
+                        <option value="json">Respaldo completo JSON (grupos y pestañas)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <textarea id="output-export-preview" class="input io-textarea font-mono" rows="5" readonly></textarea>
+                  <div class="io-footer-bar">
+                    <span id="export-summary-label" class="setting-sub font-mono">0 pestañas</span>
+                    <div class="create-actions">
+                      <button id="btn-copy-export" class="btn btn-secondary" type="button">
+                        <span data-icon="copy"></span>
+                        <span>Copiar</span>
+                      </button>
+                      <button id="btn-download-export" class="btn btn-primary" type="button">
+                        <span data-icon="download"></span>
+                        <span>Descargar</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
           </section>
 
           <!-- VIEW 3: METAS Y TAREAS -->
@@ -271,16 +519,25 @@
                 </div>
               </div>
 
-              <form id="form-full-task" class="inline-goal-form">
+              <form id="form-full-task" class="task-composer-grid">
                 <input id="input-full-task" class="input" type="text" placeholder="Añadir nueva tarea..." required maxlength="140" />
-                <select id="select-task-goal" class="input input-select">
-                  <option value="">Sin meta vinculada</option>
+                <select id="select-task-project" class="input" aria-label="Proyecto">
+                  <option value="">Sin proyecto</option>
+                </select>
+                <select id="select-task-priority" class="input" aria-label="Prioridad">
+                  <option value="medium">Prioridad media</option>
+                  <option value="high">Prioridad alta</option>
+                  <option value="low">Prioridad baja</option>
+                </select>
+                <input id="input-task-due" class="input font-mono" type="date" aria-label="Fecha límite" title="Fecha límite (deadline)" />
+                <select id="select-task-goal" class="input" aria-label="Meta vinculada">
+                  <option value="">Sin meta</option>
                 </select>
                 <button class="btn btn-primary" type="submit">Guardar</button>
               </form>
 
               <div class="surface list-surface">
-                <ul id="full-task-list" class="clean-list"></ul>
+                <ul id="full-task-list" class="clean-list js-sortable-tasks" data-list-scope="tasks"></ul>
               </div>
             </div>
           </section>
@@ -327,6 +584,184 @@
                 </div>
                 <ul id="time-domains-list" class="clean-list"></ul>
               </div>
+            </div>
+
+            <!-- Pomodoro Duration & Audio Configuration in Tiempo -->
+            <div class="surface panel pomo-time-config">
+              <div class="panel-head">
+                <div>
+                  <span class="section-label">Espacios del reloj Pomodoro</span>
+                  <p class="setting-sub" style="margin: 4px 0 0;">Define la duración de tus bloques de enfoque y descansos.</p>
+                </div>
+                <div class="pomo-presets">
+                  <button class="btn btn-secondary btn-sm js-time-pomo-preset font-mono" data-focus="25" data-short="5" data-long="15" type="button">25 / 5 / 15</button>
+                  <button class="btn btn-secondary btn-sm js-time-pomo-preset font-mono" data-focus="50" data-short="10" data-long="20" type="button">50 / 10 / 20</button>
+                  <button class="btn btn-secondary btn-sm js-time-pomo-preset font-mono" data-focus="15" data-short="3" data-long="10" type="button">15 / 3 / 10</button>
+                </div>
+              </div>
+
+              <form id="form-time-pomo-config" class="pomo-config-form">
+                <div class="pomo-config-fields">
+                  <div>
+                    <label class="field-label" for="time-pomo-focus">Enfoque (min)</label>
+                    <input id="time-pomo-focus" class="input font-mono" type="number" min="1" max="180" value="25" required />
+                  </div>
+                  <div>
+                    <label class="field-label" for="time-pomo-short">Pausa corta (min)</label>
+                    <input id="time-pomo-short" class="input font-mono" type="number" min="1" max="60" value="5" required />
+                  </div>
+                  <div>
+                    <label class="field-label" for="time-pomo-long">Pausa larga (min)</label>
+                    <input id="time-pomo-long" class="input font-mono" type="number" min="1" max="90" value="15" required />
+                  </div>
+                  <div class="pomo-config-submit">
+                    <button class="btn btn-primary" type="submit">Guardar Pomodoro</button>
+                  </div>
+                </div>
+              </form>
+
+              <hr class="divider" />
+
+              <!-- Standalone Free Focus Timer (Outside Pomodoro) -->
+              <div class="panel-head">
+                <div>
+                  <span class="section-label">Reloj de Foco libre (sin Pomodoro)</span>
+                  <p class="setting-sub" style="margin: 4px 0 0;">Sesiones largas y continuas (2h, 4h o lo que elijas) sin pausas automáticas.</p>
+                </div>
+                <div class="pomo-presets">
+                  <button class="btn btn-secondary btn-sm js-time-free-preset font-mono" data-minutes="60" type="button">1h</button>
+                  <button class="btn btn-secondary btn-sm js-time-free-preset font-mono" data-minutes="120" type="button">2h</button>
+                  <button class="btn btn-secondary btn-sm js-time-free-preset font-mono" data-minutes="180" type="button">3h</button>
+                  <button class="btn btn-secondary btn-sm js-time-free-preset font-mono" data-minutes="240" type="button">4h</button>
+                </div>
+              </div>
+
+              <form id="form-time-free-config" class="pomo-config-form">
+                <div class="pomo-config-fields pomo-config-fields-free">
+                  <div>
+                    <label class="field-label" for="time-free-hours">Horas</label>
+                    <input id="time-free-hours" class="input font-mono" type="number" min="0" max="12" value="2" required />
+                  </div>
+                  <div>
+                    <label class="field-label" for="time-free-mins">Minutos</label>
+                    <input id="time-free-mins" class="input font-mono" type="number" min="0" max="59" value="0" required />
+                  </div>
+                  <div class="pomo-config-submit">
+                    <button class="btn btn-primary" type="submit">Guardar foco libre</button>
+                  </div>
+                </div>
+              </form>
+
+              <hr class="divider" />
+
+              <div class="pomo-chime-row">
+                <label class="inline-switch-label" style="flex:1;">
+                  <div>
+                    <div class="setting-title">Campana suave al terminar bloque</div>
+                    <div class="setting-sub">Emite un tono armónico sutil al completar un Pomodoro o descanso.</div>
+                  </div>
+                  <button id="switch-pomo-chime" class="switch" role="switch" aria-checked="true" type="button"></button>
+                </label>
+                <button id="btn-test-chime" class="btn btn-ghost btn-sm" type="button">Probar</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 6: PROYECTO INDIVIDUAL -->
+          <section id="view-project" class="view-section" hidden>
+            <header class="view-header">
+              <div class="project-header-title-wrap">
+                <div class="project-title-row">
+                  <span id="project-view-dot" class="project-dot project-dot-lg dot-sage"></span>
+                  <h1 id="project-view-title" class="view-title" style="margin:0;">Proyecto</h1>
+                </div>
+                <p id="project-view-desc" class="view-subtitle"></p>
+              </div>
+              <div class="view-header-actions">
+                <button id="btn-edit-project" class="btn btn-secondary btn-sm" type="button">
+                  <span data-icon="edit"></span>
+                  <span>Editar</span>
+                </button>
+                <button id="btn-delete-project" class="btn btn-icon btn-danger-ghost" type="button" title="Eliminar proyecto" aria-label="Eliminar proyecto">
+                  <span data-icon="trash"></span>
+                </button>
+              </div>
+            </header>
+
+            <!-- Collapsible Project Edit Form -->
+            <form id="form-edit-project" class="surface create-box" hidden>
+              <div class="project-edit-grid">
+                <div>
+                  <label class="field-label" for="input-edit-project-name">Nombre</label>
+                  <input id="input-edit-project-name" class="input" type="text" required maxlength="40" />
+                </div>
+                <div>
+                  <label class="field-label" for="input-edit-project-desc">Nota breve (opcional)</label>
+                  <input id="input-edit-project-desc" class="input" type="text" placeholder="Objetivo o alcance del proyecto..." maxlength="120" />
+                </div>
+                <div>
+                  <label class="field-label">Color</label>
+                  <div id="edit-project-swatches" class="color-swatches color-swatches-tall" role="radiogroup" aria-label="Color del proyecto">
+                    <button class="color-swatch dot-sage" data-color="sage" type="button" aria-checked="true" role="radio" title="Salvia"></button>
+                    <button class="color-swatch dot-slate" data-color="slate" type="button" aria-checked="false" role="radio" title="Pizarra"></button>
+                    <button class="color-swatch dot-ochre" data-color="ochre" type="button" aria-checked="false" role="radio" title="Ocre"></button>
+                    <button class="color-swatch dot-lavender" data-color="lavender" type="button" aria-checked="false" role="radio" title="Lavanda"></button>
+                    <button class="color-swatch dot-clay" data-color="clay" type="button" aria-checked="false" role="radio" title="Arcilla"></button>
+                  </div>
+                </div>
+              </div>
+              <div class="create-actions">
+                <button id="btn-cancel-edit-project" class="btn btn-ghost btn-sm" type="button">Cancelar</button>
+                <button class="btn btn-primary btn-sm" type="submit">Guardar cambios</button>
+              </div>
+            </form>
+
+            <!-- Progress bar -->
+            <div class="project-progress-strip">
+              <div class="project-progress-meta">
+                <span id="project-progress-label" class="font-mono">0 de 0 completadas</span>
+                <span id="project-overdue-label" class="project-overdue-hint" hidden></span>
+              </div>
+              <div class="progress-track">
+                <div id="project-progress-fill" class="progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- Add Task to Project -->
+            <form id="form-project-task" class="surface project-task-composer">
+              <input id="input-project-task-title" class="input" type="text" placeholder="Nueva tarea en este proyecto..." required maxlength="140" autocomplete="off" />
+              <select id="select-project-task-priority" class="input" aria-label="Prioridad">
+                <option value="medium">Media</option>
+                <option value="high">Alta</option>
+                <option value="low">Baja</option>
+              </select>
+              <input id="input-project-task-due" class="input font-mono" type="date" aria-label="Fecha límite" title="Deadline" />
+              <button class="btn btn-primary" type="submit">
+                <span data-icon="plus"></span>
+                <span>Añadir</span>
+              </button>
+            </form>
+
+            <!-- Filter & Sort -->
+            <div class="project-toolbar">
+              <div class="filter-pills">
+                <button class="filter-pill js-project-filter" data-project-filter="all" aria-pressed="true" type="button">Todas</button>
+                <button class="filter-pill js-project-filter" data-project-filter="pending" aria-pressed="false" type="button">Pendientes</button>
+                <button class="filter-pill js-project-filter" data-project-filter="done" aria-pressed="false" type="button">Completadas</button>
+              </div>
+              <div class="project-sort-wrap">
+                <label class="field-label" for="select-project-sort" style="margin:0;">Ordenar</label>
+                <select id="select-project-sort" class="move-select">
+                  <option value="manual">Orden manual (arrastrar)</option>
+                  <option value="priority">Prioridad</option>
+                  <option value="due">Fecha límite</option>
+                  <option value="recent">Recientes</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="surface list-surface">
+              <ul id="project-task-list" class="clean-list js-sortable-tasks" data-list-scope="project"></ul>
             </div>
           </section>
 

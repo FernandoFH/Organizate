@@ -53,7 +53,22 @@ async function syncAllRuntimeState() {
 function getModeDurationSeconds(pomodoro, mode = pomodoro.mode) {
   if (mode === "shortBreak") return (pomodoro.shortBreakMinutes || 5) * 60;
   if (mode === "longBreak") return (pomodoro.longBreakMinutes || 15) * 60;
+  if (mode === "freeFocus") return (pomodoro.freeFocusMinutes || 120) * 60;
   return (pomodoro.focusMinutes || 25) * 60;
+}
+
+function isFocusMode(mode) {
+  return mode === "focus" || mode === "freeFocus";
+}
+
+function formatBadgeRemaining(remainingMs) {
+  const mins = Math.ceil(remainingMs / 60000);
+  if (mins < 1) return "<1m";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (remMins === 0) return `${hrs}h`;
+  return `${hrs}h${remMins >= 30 ? "+" : ""}`;
 }
 
 async function syncPomodoroRuntime(state) {
@@ -69,11 +84,10 @@ async function syncPomodoroRuntime(state) {
     chrome.alarms.create(ALARM_POMODORO_END, { when: pomodoro.endTime });
     chrome.alarms.create(ALARM_POMODORO_BADGE, { periodInMinutes: 0.5 });
 
-    const mins = Math.ceil(remainingMs / 60000);
-    const label = mins >= 1 ? `${mins}m` : "<1m";
+    const label = formatBadgeRemaining(remainingMs);
     chrome.action.setBadgeText({ text: label });
     chrome.action.setBadgeBackgroundColor({
-      color: pomodoro.mode === "focus" ? "#191918" : "#2C5B31",
+      color: isFocusMode(pomodoro.mode) ? "#191918" : "#2C5B31",
     });
   } else {
     await chrome.alarms.clear(ALARM_POMODORO_END);
@@ -127,10 +141,44 @@ async function resetPomodoro(modeOverride = null) {
   return state;
 }
 
+async function updatePomodoroConfig({
+  focusMinutes,
+  shortBreakMinutes,
+  longBreakMinutes,
+  freeFocusMinutes,
+  applyNow = false,
+} = {}) {
+  const state = await getState();
+  const p = state.pomodoro;
+
+  const clamp = (val, min, max, fallback) => {
+    if (val === undefined || val === null || val === "") return fallback;
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+
+  p.focusMinutes = clamp(focusMinutes, 1, 180, p.focusMinutes || 25);
+  p.shortBreakMinutes = clamp(shortBreakMinutes, 1, 60, p.shortBreakMinutes || 5);
+  p.longBreakMinutes = clamp(longBreakMinutes, 1, 90, p.longBreakMinutes || 15);
+  p.freeFocusMinutes = clamp(freeFocusMinutes, 1, 720, p.freeFocusMinutes || 120);
+
+  if (p.status === "idle" || applyNow) {
+    p.status = "idle";
+    p.endTime = null;
+    p.remainingSeconds = getModeDurationSeconds(p, p.mode);
+  }
+
+  await setState(state);
+  await syncAllRuntimeState();
+  return state;
+}
+
 async function completePomodoroSession() {
   const state = await getState();
   const p = state.pomodoro;
-  const wasFocus = p.mode === "focus";
+  const wasFreeFocus = p.mode === "freeFocus";
+  const wasFocus = isFocusMode(p.mode);
   const today = getTodayKey();
 
   if (wasFocus) {
@@ -149,7 +197,10 @@ async function completePomodoroSession() {
       }
     }
 
-    p.mode = p.completedSessionsToday % 4 === 0 ? "longBreak" : "shortBreak";
+    // Free focus stays in freeFocus (no forced Pomodoro break cycle)
+    if (!wasFreeFocus) {
+      p.mode = p.completedSessionsToday % 4 === 0 ? "longBreak" : "shortBreak";
+    }
   } else {
     p.mode = "focus";
   }
@@ -165,10 +216,16 @@ async function completePomodoroSession() {
     chrome.notifications.create({
       type: "basic",
       iconUrl: chrome.runtime.getURL("assets/icons/icon-128.png"),
-      title: wasFocus ? "Sesión de enfoque completada" : "Descanso terminado",
-      message: wasFocus
+      title: wasFreeFocus
+        ? "Sesión de foco libre completada"
+        : wasFocus
+        ? "Sesión de enfoque completada"
+        : "Descanso terminado",
+      message: wasFreeFocus
+        ? "Completaste tu bloque largo de trabajo profundo."
+        : wasFocus
         ? "Buen trabajo. Toma una pausa breve antes del siguiente bloque."
-        : "Es momento de volver a tu prioridad principal.",
+        : "Es momento de volver a tus tareas.",
     });
   }
 }
@@ -181,7 +238,7 @@ function isBlockerEffectivelyActive(state) {
   const { blockerSettings, pomodoro } = state;
   if (!blockerSettings.enabled) return false;
   if (!blockerSettings.onlyDuringFocus) return true;
-  return pomodoro.status === "running" && pomodoro.mode === "focus";
+  return pomodoro.status === "running" && isFocusMode(pomodoro.mode);
 }
 
 async function syncBlockerRules(state) {
@@ -543,6 +600,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         break;
       case "POMODORO_RESET":
         sendResponse({ ok: true, state: await resetPomodoro(message.mode || null) });
+        break;
+      case "POMODORO_UPDATE_CONFIG":
+        sendResponse({ ok: true, state: await updatePomodoroConfig(message.config || {}) });
         break;
       case "COLLAPSE_TABS":
         sendResponse({ ok: true, ...(await collapseCurrentWindowTabs(message.options || {})) });
