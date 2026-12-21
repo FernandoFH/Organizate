@@ -137,6 +137,7 @@ export function createDefaultState() {
       syncWithPomodoro: false,
       chimeOnComplete: true,
     },
+    customVerticals: [],
   };
 }
 
@@ -170,6 +171,7 @@ function mergeWithDefaults(stored) {
     : defaults.tasks;
 
   const projects = Array.isArray(stored.projects) ? stored.projects : [];
+  const customVerticals = Array.isArray(stored.customVerticals) ? stored.customVerticals : [];
 
   return {
     ...defaults,
@@ -177,6 +179,7 @@ function mergeWithDefaults(stored) {
     dailyGoal,
     tasks,
     projects,
+    customVerticals,
     pomodoro,
     blockerSettings: { ...defaults.blockerSettings, ...(stored.blockerSettings || {}) },
     settings: { ...defaults.settings, ...(stored.settings || {}) },

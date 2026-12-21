@@ -5,6 +5,7 @@ import {
   extractDomain,
   formatTimer,
   getDomainInitial,
+  getSiteBadge,
   getTodayKey,
   isTrackableUrl,
   uid,
@@ -159,14 +160,18 @@ function renderFavorites(state) {
   }
 
   el.popupFavList.innerHTML = favorites
-    .map(
-      (fav) => `
+    .map((fav) => {
+      const badge = getSiteBadge(fav.url);
+      const badgeHtml = badge.accent
+        ? `<span class="fav-initial has-brand" style="--site-accent:${badge.accent}">${escapeHtml(badge.letter)}</span>`
+        : `<span class="fav-initial">${escapeHtml(badge.letter)}</span>`;
+      return `
       <a class="fav-chip" href="${escapeHtml(fav.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(fav.url)}">
-        <span class="fav-initial">${escapeHtml(getDomainInitial(fav.url))}</span>
+        ${badgeHtml}
         <span class="fav-chip-label">${escapeHtml(fav.title)}</span>
       </a>
-    `
-    )
+    `;
+    })
     .join("");
 }
 

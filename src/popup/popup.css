@@ -316,6 +316,12 @@ button.action-tile:active {
   flex-shrink: 0;
 }
 
+.fav-initial.has-brand {
+  background-color: color-mix(in srgb, var(--site-accent) 15%, var(--bg-surface));
+  color: color-mix(in srgb, var(--site-accent) 84%, var(--ink-primary));
+  border: 1px solid color-mix(in srgb, var(--site-accent) 26%, var(--border-subtle));
+}
+
 .fav-chip-label {
   overflow: hidden;
   text-overflow: ellipsis;

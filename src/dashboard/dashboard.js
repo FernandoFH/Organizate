@@ -2,6 +2,14 @@ import { getState, sendRuntimeMessage, subscribeState, updateState } from "../sh
 import { icon } from "../shared/icons.js";
 import { ambientAudio, SOUNDSCAPES } from "../shared/ambient-audio.js";
 import {
+  applyOrganizationPlan,
+  buildOrganizationPlan,
+  canonicalizeUrl,
+  deduplicateGroups,
+  findDuplicateTabs,
+  parseCustomVerticalTerms,
+} from "../shared/tab-organizer.js";
+import {
   escapeHtml,
   extractDomain,
   formatDueDate,
@@ -11,6 +19,7 @@ import {
   getDomainInitial,
   getGreeting,
   getLastNDaysKeys,
+  getSiteBadge,
   getTodayKey,
   isValidWebUrl,
   normalizeUrl,
@@ -41,6 +50,20 @@ let pendingImportFileData = null;
 let editingGroupId = null;
 let confirmReplaceTimer = null;
 let awaitingReplaceConfirm = false;
+let organizerOpen = false;
+let organizerScope = "inbox";
+let organizerGranularity = "broad";
+let organizerCustomOpen = false;
+let organizerDedupe = true;
+let organizerDeselectedKeys = new Set();
+let organizerBusy = false;
+const TABS_PAGE_SIZE = 50;
+const groupVisibleLimits = new Map();
+let cachedDupRef = null;
+let cachedDupCount = 0;
+let pendingRenderState = null;
+let pendingRenderRaf = null;
+let tabSearchTimer = null;
 
 const COLLAPSED_GROUPS_KEY = "organizate_collapsed_groups";
 
@@ -66,6 +89,14 @@ let collapsedGroups = loadCollapsedGroups();
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
 /* -------------------------------------------------------------------------- */
+
+function renderSiteBadge(urlOrDomain, className = "fav-badge-letter") {
+  const { letter, accent } = getSiteBadge(urlOrDomain);
+  if (!accent) {
+    return `<span class="${className}">${escapeHtml(letter)}</span>`;
+  }
+  return `<span class="${className} has-brand" style="--site-accent:${accent}">${escapeHtml(letter)}</span>`;
+}
 
 function isFocusMode(mode) {
   return mode === "focus" || mode === "freeFocus";
@@ -171,7 +202,7 @@ function bindTabPicker() {
         (t) => `
         <li class="list-row tab-pick-row">
           <input type="checkbox" class="tab-pick" data-tab-id="${t.id}" ${t.alreadySaved ? "" : "checked"} />
-          <span class="fav-badge-letter">${escapeHtml(getDomainInitial(t.domain || t.url))}</span>
+          ${renderSiteBadge(t.domain || t.url)}
           <div class="list-row-main">
             <span class="list-row-title">${escapeHtml(t.title)}</span>
             <span class="list-row-sub font-mono">${escapeHtml(t.domain)}${t.alreadySaved ? " · ya guardada" : ""}</span>
@@ -283,13 +314,13 @@ function setView(viewName, projectId = null) {
     history.replaceState(null, "", targetHash);
   }
 
-  if (next === "project" && currentState) {
-    renderProjectView(currentState);
+  if (currentState) {
+    renderActiveView(currentState);
   }
 
   if (next === "time") {
     sendRuntimeMessage({ type: "FLUSH_TIME" }).then(() => {
-      if (currentState) renderTimeView(currentState);
+      if (currentState && activeView === "time") renderTimeView(currentState);
     });
   }
 }
@@ -614,7 +645,7 @@ function renderTodayView(state) {
       .map(
         (fav) => `
         <a class="fav-card" href="${escapeHtml(fav.url)}" target="_blank" rel="noopener noreferrer">
-          <span class="fav-badge-letter">${escapeHtml(getDomainInitial(fav.url))}</span>
+          ${renderSiteBadge(fav.url)}
           <div class="fav-card-info">
             <div class="fav-card-title">${escapeHtml(fav.title)}</div>
             <div class="fav-card-domain font-mono">${escapeHtml(extractDomain(fav.url))}</div>
@@ -627,8 +658,16 @@ function renderTodayView(state) {
 }
 
 function renderTabsView(state) {
+  updateDedupeToolbarButton(state);
+  if (organizerOpen) {
+    renderOrganizerPreview(state);
+  }
   const container = document.getElementById("groups-container");
   const query = tabSearchQuery.trim().toLowerCase();
+  const closeSvg = icon("close");
+  const chevronSvg = icon("chevron");
+  const editSvg = icon("edit");
+  const trashSvg = icon("trash");
 
   const groupOptionsHtml = state.groups
     .map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`)
@@ -636,65 +675,78 @@ function renderTabsView(state) {
 
   container.innerHTML = state.groups
     .map((group) => {
-      const filteredTabs = (group.tabs || []).filter((t) => {
-        if (!query) return true;
-        return (
-          (t.title || "").toLowerCase().includes(query) ||
-          (t.url || "").toLowerCase().includes(query)
-        );
-      });
+      const escapedGroupId = escapeHtml(group.id);
+      const isCollapsed = collapsedGroups.has(group.id) && editingGroupId !== group.id;
+      const isEditing = editingGroupId === group.id;
+      const rawTabs = group.tabs || [];
+
+      const filteredTabs = query
+        ? rawTabs.filter(
+            (t) =>
+              (t.title || "").toLowerCase().includes(query) ||
+              (t.url || "").toLowerCase().includes(query)
+          )
+        : rawTabs;
 
       const domainsLabel =
         group.domains && group.domains.length > 0
           ? `<span class="group-domains-hint font-mono">${escapeHtml(group.domains.slice(0, 3).join(" · "))}</span>`
           : "";
 
-      const tabsHtml =
-        filteredTabs.length === 0
-          ? `<div class="empty-state">${
-              query ? "Sin coincidencias en este grupo." : "Sin pestañas guardadas en este grupo."
-            }</div>`
-          : `<ul class="clean-list">${filteredTabs
-              .map(
-                (tab) => `
-                <li class="list-row" data-group-id="${escapeHtml(group.id)}" data-tab-id="${escapeHtml(tab.id)}">
-                  <span class="fav-badge-letter">${escapeHtml(getDomainInitial(tab.url))}</span>
+      let tabsHtml = "";
+      if (!isCollapsed) {
+        if (filteredTabs.length === 0) {
+          tabsHtml = `<div class="empty-state">${
+            query ? "Sin coincidencias en este grupo." : "Sin pestañas guardadas en este grupo."
+          }</div>`;
+        } else {
+          const limit = groupVisibleLimits.get(group.id) || TABS_PAGE_SIZE;
+          const visibleTabs = filteredTabs.length > limit ? filteredTabs.slice(0, limit) : filteredTabs;
+          const remaining = filteredTabs.length - visibleTabs.length;
+          const selectedGroupOptions = groupOptionsHtml.replace(
+            `value="${escapedGroupId}"`,
+            `value="${escapedGroupId}" selected`
+          );
+
+          const rowsHtml = visibleTabs
+            .map((tab) => {
+              const domain = extractDomain(tab.url);
+              return `
+                <li class="list-row" data-group-id="${escapedGroupId}" data-tab-id="${escapeHtml(tab.id)}">
+                  ${renderSiteBadge(domain || tab.url)}
                   <div class="list-row-main">
-                    <a class="list-row-title" href="${escapeHtml(tab.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(tab.title)}</a>
-                    <span class="list-row-sub font-mono">${escapeHtml(extractDomain(tab.url))}</span>
+                    <a class="list-row-title js-open-saved-tab" href="${escapeHtml(tab.url)}" target="_blank" rel="noopener noreferrer" title="Abrir en nueva pestaña y quitar de la lista">${escapeHtml(tab.title)}</a>
+                    <span class="list-row-sub font-mono">${escapeHtml(domain)}</span>
                   </div>
                   <div class="tab-row-actions">
-                    <select class="move-select js-move-tab" aria-label="Mover a otro grupo">
-                      ${groupOptionsHtml.replace(
-                        `value="${escapeHtml(group.id)}"`,
-                        `value="${escapeHtml(group.id)}" selected`
-                      )}
-                    </select>
-                    <button class="btn btn-icon btn-danger-ghost js-remove-tab" type="button" aria-label="Eliminar pestaña">${icon("close")}</button>
+                    <select class="move-select js-move-tab" aria-label="Mover a otro grupo">${selectedGroupOptions}</select>
+                    <button class="btn btn-icon btn-danger-ghost js-remove-tab" type="button" aria-label="Eliminar pestaña">${closeSvg}</button>
                   </div>
                 </li>
-              `
-              )
-              .join("")}</ul>`;
+              `;
+            })
+            .join("");
 
-      const isCollapsed = collapsedGroups.has(group.id) && editingGroupId !== group.id;
-      const isEditing = editingGroupId === group.id;
-      const colorOptions = [
-        ["slate", "Azul pizarra"],
-        ["sage", "Verde salvia"],
-        ["ochre", "Ocre cálido"],
-        ["lavender", "Lavanda"],
-        ["clay", "Arcilla"],
-      ]
-        .map(
-          ([val, label]) =>
-            `<option value="${val}" ${(group.color || "slate") === val ? "selected" : ""}>${label}</option>`
-        )
-        .join("");
+          const moreBar =
+            remaining > 0
+              ? `
+                <div class="group-more-bar">
+                  <span class="setting-sub font-mono">Mostrando ${visibleTabs.length} de ${filteredTabs.length}</span>
+                  <div class="group-more-actions">
+                    <button class="btn btn-secondary btn-sm js-show-more-tabs" data-group-id="${escapedGroupId}" type="button">Mostrar ${Math.min(100, remaining)} más</button>
+                    <button class="btn btn-ghost btn-sm js-show-all-tabs" data-group-id="${escapedGroupId}" type="button">Mostrar todas</button>
+                  </div>
+                </div>
+              `
+              : "";
+
+          tabsHtml = `<ul class="clean-list">${rowsHtml}</ul>${moreBar}`;
+        }
+      }
 
       const editFormHtml = isEditing
         ? `
-          <form class="group-edit-form js-group-edit-form" data-group-id="${escapeHtml(group.id)}">
+          <form class="group-edit-form js-group-edit-form" data-group-id="${escapedGroupId}">
             <div class="group-edit-grid">
               <div>
                 <label class="field-label">Nombre</label>
@@ -708,7 +760,18 @@ function renderTabsView(state) {
               </div>
               <div>
                 <label class="field-label">Etiqueta</label>
-                <select class="input js-edit-grp-color">${colorOptions}</select>
+                <select class="input js-edit-grp-color">${[
+                  ["slate", "Azul pizarra"],
+                  ["sage", "Verde salvia"],
+                  ["ochre", "Ocre cálido"],
+                  ["lavender", "Lavanda"],
+                  ["clay", "Arcilla"],
+                ]
+                  .map(
+                    ([val, label]) =>
+                      `<option value="${val}" ${(group.color || "slate") === val ? "selected" : ""}>${label}</option>`
+                  )
+                  .join("")}</select>
               </div>
             </div>
             <div class="create-actions">
@@ -720,10 +783,10 @@ function renderTabsView(state) {
         : "";
 
       return `
-        <article class="surface group-block${isCollapsed ? " is-collapsed" : ""}" data-group-id="${escapeHtml(group.id)}">
+        <article class="surface group-block${isCollapsed ? " is-collapsed" : ""}" data-group-id="${escapedGroupId}">
           <div class="group-head">
             <div class="group-head-left">
-              <button class="group-toggle js-group-toggle" type="button" aria-expanded="${!isCollapsed}" aria-label="Expandir o contraer grupo">${icon("chevron")}</button>
+              <button class="group-toggle js-group-toggle" type="button" aria-expanded="${!isCollapsed}" aria-label="Expandir o contraer grupo">${chevronSvg}</button>
               <div class="group-title-wrap">
                 <h2 class="group-name">${escapeHtml(group.name)}</h2>
                 <span class="badge badge-${escapeHtml(group.color || "slate")} font-mono">${filteredTabs.length}</span>
@@ -731,13 +794,13 @@ function renderTabsView(state) {
               </div>
             </div>
             <div class="group-actions">
-              <button class="btn btn-secondary btn-sm js-restore-group" type="button" ${
-                group.tabs.length === 0 ? "disabled" : ""
+              <button class="btn btn-secondary btn-sm js-restore-group" type="button" title="Abrir todas las pestañas y vaciar el grupo" ${
+                rawTabs.length === 0 ? "disabled" : ""
               }>Abrir todo</button>
-              <button class="btn btn-icon btn-ghost js-edit-group" type="button" title="Editar grupo" aria-label="Editar grupo">${icon("edit")}</button>
+              <button class="btn btn-icon btn-ghost js-edit-group" type="button" title="Editar grupo" aria-label="Editar grupo">${editSvg}</button>
               ${
                 group.id !== "grp_inbox"
-                  ? `<button class="btn btn-icon btn-danger-ghost js-delete-group" type="button" aria-label="Eliminar grupo">${icon("trash")}</button>`
+                  ? `<button class="btn btn-icon btn-danger-ghost js-delete-group" type="button" aria-label="Eliminar grupo">${trashSvg}</button>`
                   : ""
               }
             </div>
@@ -974,7 +1037,7 @@ function renderTimeView(state) {
       .map(
         ([domain, secs]) => `
         <li class="list-row">
-          <span class="fav-badge-letter">${escapeHtml(getDomainInitial(domain))}</span>
+          ${renderSiteBadge(domain)}
           <div class="list-row-main">
             <span class="list-row-title font-mono">${escapeHtml(domain)}</span>
           </div>
@@ -1046,7 +1109,7 @@ function renderShieldView(state) {
       .map(
         (fav) => `
         <li class="list-row" data-fav-id="${escapeHtml(fav.id)}">
-          <span class="fav-badge-letter">${escapeHtml(getDomainInitial(fav.url))}</span>
+          ${renderSiteBadge(fav.url)}
           <div class="list-row-main">
             <a class="list-row-title" href="${escapeHtml(fav.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fav.title)}</a>
             <span class="list-row-sub font-mono">${escapeHtml(extractDomain(fav.url))}</span>
@@ -1093,20 +1156,54 @@ function handlePomodoroAudioTransitions(nextState) {
   };
 }
 
+function renderActiveView(state) {
+  if (!state) return;
+  if (activeView === "today") {
+    renderTodayView(state);
+  } else if (activeView === "tabs") {
+    renderTabsView(state);
+    refreshIoPanelOptions(state);
+  } else if (activeView === "tasks") {
+    renderTasksView(state);
+  } else if (activeView === "time") {
+    renderTimeView(state);
+  } else if (activeView === "shield") {
+    renderShieldView(state);
+  } else if (activeView === "project") {
+    renderProjectView(state);
+  }
+}
+
 function renderAll(state) {
+  if (pendingRenderRaf !== null) {
+    cancelAnimationFrame(pendingRenderRaf);
+    pendingRenderRaf = null;
+  }
+  pendingRenderState = null;
   handlePomodoroAudioTransitions(state);
   currentState = state;
   renderSidebar(state);
-  renderTodayView(state);
-  renderTabsView(state);
-  renderTasksView(state);
-  renderTimeView(state);
-  renderShieldView(state);
-  if (activeView === "project") {
-    renderProjectView(state);
-  }
   renderSoundUI(state);
-  refreshIoPanelOptions(state);
+  renderActiveView(state);
+}
+
+function scheduleBackgroundRender(state) {
+  handlePomodoroAudioTransitions(state);
+  currentState = state;
+  if (document.hidden) {
+    pendingRenderState = state;
+    return;
+  }
+  pendingRenderState = state;
+  if (pendingRenderRaf !== null) return;
+  pendingRenderRaf = requestAnimationFrame(() => {
+    pendingRenderRaf = null;
+    if (pendingRenderState) {
+      const next = pendingRenderState;
+      pendingRenderState = null;
+      renderAll(next);
+    }
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1434,7 +1531,10 @@ function bindEvents() {
   // Tabs & Groups
   document.getElementById("input-tab-search").addEventListener("input", (e) => {
     tabSearchQuery = e.target.value;
-    renderTabsView(currentState);
+    clearTimeout(tabSearchTimer);
+    tabSearchTimer = setTimeout(() => {
+      if (currentState) renderTabsView(currentState);
+    }, 120);
   });
 
   const newGroupCard = document.getElementById("card-new-group");
@@ -1479,7 +1579,61 @@ function bindEvents() {
   });
 
   const groupsContainer = document.getElementById("groups-container");
+
+  const removeSavedTab = async (groupId, tabId, toastMessage = "Pestaña eliminada") => {
+    if (!groupId || !tabId) return;
+    let removedTab = null;
+    let removedIndex = -1;
+    const next = await updateState((s) => {
+      const g = s.groups.find((grp) => grp.id === groupId);
+      if (g) {
+        removedIndex = g.tabs.findIndex((t) => t.id === tabId);
+        if (removedIndex !== -1) {
+          removedTab = structuredClone(g.tabs[removedIndex]);
+          g.tabs.splice(removedIndex, 1);
+        }
+      }
+      return s;
+    });
+    renderAll(next);
+    if (removedTab) {
+      showToast(toastMessage, {
+        onUndo: async () => {
+          const restored = await updateState((s) => {
+            const g = s.groups.find((grp) => grp.id === groupId);
+            if (g && !g.tabs.some((t) => t.id === removedTab.id)) {
+              const idx = Math.min(Math.max(0, removedIndex), g.tabs.length);
+              g.tabs.splice(idx, 0, removedTab);
+            }
+            return s;
+          });
+          renderAll(restored);
+        },
+      });
+    }
+  };
+
+  groupsContainer.addEventListener("auxclick", async (e) => {
+    if (e.button !== 1) return;
+    const tabLink = e.target.closest(".js-open-saved-tab");
+    if (!tabLink) return;
+    const row = tabLink.closest("[data-tab-id]");
+    if (!row) return;
+    const { groupId, tabId } = row.dataset;
+    await removeSavedTab(groupId, tabId, "Pestaña abierta y quitada de la lista");
+  });
+
   groupsContainer.addEventListener("click", async (e) => {
+    const tabLink = e.target.closest(".js-open-saved-tab");
+    if (tabLink && !e.defaultPrevented) {
+      const row = tabLink.closest("[data-tab-id]");
+      if (row) {
+        const { groupId, tabId } = row.dataset;
+        await removeSavedTab(groupId, tabId, "Pestaña abierta y quitada de la lista");
+      }
+      return;
+    }
+
     const toggleBtn = e.target.closest(".js-group-toggle");
     if (toggleBtn) {
       const article = toggleBtn.closest("[data-group-id]");
@@ -1487,14 +1641,31 @@ function bindEvents() {
       if (!groupId) return;
       if (collapsedGroups.has(groupId)) {
         collapsedGroups.delete(groupId);
-        article.classList.remove("is-collapsed");
-        toggleBtn.setAttribute("aria-expanded", "true");
       } else {
         collapsedGroups.add(groupId);
-        article.classList.add("is-collapsed");
-        toggleBtn.setAttribute("aria-expanded", "false");
       }
       saveCollapsedGroups();
+      if (currentState) renderTabsView(currentState);
+      return;
+    }
+
+    const moreBtn = e.target.closest(".js-show-more-tabs");
+    if (moreBtn) {
+      const groupId = moreBtn.dataset.groupId;
+      if (!groupId || !currentState) return;
+      const cur = groupVisibleLimits.get(groupId) || TABS_PAGE_SIZE;
+      groupVisibleLimits.set(groupId, cur + 100);
+      renderTabsView(currentState);
+      return;
+    }
+
+    const allBtn = e.target.closest(".js-show-all-tabs");
+    if (allBtn) {
+      const groupId = allBtn.dataset.groupId;
+      if (!groupId || !currentState) return;
+      const grp = (currentState.groups || []).find((g) => g.id === groupId);
+      groupVisibleLimits.set(groupId, Math.max(TABS_PAGE_SIZE, (grp?.tabs?.length || 0) + 1));
+      renderTabsView(currentState);
       return;
     }
 
@@ -1502,12 +1673,54 @@ function bindEvents() {
     if (restoreBtn) {
       const groupId = restoreBtn.closest("[data-group-id]")?.dataset.groupId;
       if (!groupId) return;
-      const res = await sendRuntimeMessage({ type: "RESTORE_GROUP", groupId, remove: false });
+      restoreBtn.disabled = true;
+
+      let restoredCount = 0;
+      let removedTabs = [];
+
+      const res = await sendRuntimeMessage({ type: "RESTORE_GROUP", groupId, remove: true });
       if (res?.ok) {
-        showToast(`${res.restoredCount} pestañas abiertas`);
+        restoredCount = res.restoredCount || 0;
+        removedTabs = Array.isArray(res.removedTabs) ? res.removedTabs : [];
+        renderAll(await getState());
       } else {
-        const grp = currentState.groups.find((g) => g.id === groupId);
-        grp?.tabs.forEach((t) => window.open(t.url, "_blank"));
+        const grp = currentState?.groups?.find((g) => g.id === groupId);
+        if (grp && grp.tabs.length > 0) {
+          removedTabs = structuredClone(grp.tabs);
+          removedTabs.forEach((t) => window.open(t.url, "_blank", "noopener,noreferrer"));
+          restoredCount = removedTabs.length;
+          const next = await updateState((s) => {
+            const g = s.groups.find((item) => item.id === groupId);
+            if (g) g.tabs = [];
+            return s;
+          });
+          renderAll(next);
+        } else {
+          restoreBtn.disabled = false;
+        }
+      }
+
+      if (restoredCount > 0) {
+        const msg =
+          restoredCount === 1
+            ? "1 pestaña abierta y quitada del grupo"
+            : `${restoredCount} pestañas abiertas y quitadas del grupo`;
+        showToast(msg, {
+          onUndo: removedTabs.length
+            ? async () => {
+                const restored = await updateState((s) => {
+                  const g = s.groups.find((grp) => grp.id === groupId);
+                  if (g) {
+                    const existingIds = new Set(g.tabs.map((t) => t.id));
+                    const toRestore = removedTabs.filter((t) => !existingIds.has(t.id));
+                    g.tabs = [...toRestore, ...g.tabs];
+                  }
+                  return s;
+                });
+                renderAll(restored);
+              }
+            : null,
+        });
       }
       return;
     }
@@ -1570,35 +1783,9 @@ function bindEvents() {
     const delTabBtn = e.target.closest(".js-remove-tab");
     if (delTabBtn) {
       const row = delTabBtn.closest("[data-tab-id]");
-      const { groupId, tabId } = row.dataset;
-      let removedTab = null;
-      let removedIndex = -1;
-      const next = await updateState((s) => {
-        const g = s.groups.find((grp) => grp.id === groupId);
-        if (g) {
-          removedIndex = g.tabs.findIndex((t) => t.id === tabId);
-          if (removedIndex !== -1) {
-            removedTab = structuredClone(g.tabs[removedIndex]);
-            g.tabs.splice(removedIndex, 1);
-          }
-        }
-        return s;
-      });
-      renderAll(next);
-      if (removedTab) {
-        showToast("Pestaña eliminada", {
-          onUndo: async () => {
-            const restored = await updateState((s) => {
-              const g = s.groups.find((grp) => grp.id === groupId);
-              if (g && !g.tabs.some((t) => t.id === removedTab.id)) {
-                const idx = Math.min(Math.max(0, removedIndex), g.tabs.length);
-                g.tabs.splice(idx, 0, removedTab);
-              }
-              return s;
-            });
-            renderAll(restored);
-          },
-        });
+      if (row) {
+        const { groupId, tabId } = row.dataset;
+        await removeSavedTab(groupId, tabId, "Pestaña eliminada");
       }
     }
   });
@@ -2248,6 +2435,9 @@ function buildExportOutput(state, scope, format) {
 }
 
 function refreshIoPanelOptions(state) {
+  const card = document.getElementById("card-tabs-io");
+  if (card && card.classList.contains("is-collapsed")) return;
+
   const importGroupSel = document.getElementById("select-import-group");
   const exportScopeSel = document.getElementById("select-export-scope");
   if (!importGroupSel || !exportScopeSel) return;
@@ -2272,7 +2462,10 @@ function refreshIoPanelOptions(state) {
     exportScopeSel.value = prevExport;
   }
 
-  updateExportPreview();
+  const exportPane = document.getElementById("io-pane-export");
+  if (exportPane && !exportPane.hidden) {
+    updateExportPreview();
+  }
 }
 
 function updateExportPreview() {
@@ -2335,7 +2528,25 @@ function bindTabsImportExport() {
   urlsTextarea?.addEventListener("input", () => {
     const parsed = parseUrlList(urlsTextarea.value);
     if (urlsCounter) {
-      urlsCounter.textContent = `${parsed.length} ${parsed.length === 1 ? "URL detectada" : "URLs detectadas"}`;
+      const existingKeys = new Set();
+      for (const g of currentState?.groups || []) {
+        for (const t of g.tabs || []) {
+          const k = canonicalizeUrl(t.url);
+          if (k) existingKeys.add(k);
+        }
+      }
+      const seenBatch = new Set();
+      let dupCount = 0;
+      for (const item of parsed) {
+        const k = canonicalizeUrl(item.url);
+        if (k && (existingKeys.has(k) || seenBatch.has(k))) {
+          dupCount += 1;
+        } else if (k) {
+          seenBatch.add(k);
+        }
+      }
+      const base = `${parsed.length} ${parsed.length === 1 ? "URL detectada" : "URLs detectadas"}`;
+      urlsCounter.textContent = dupCount > 0 ? `${base} · ${dupCount} repetidas` : base;
     }
   });
 
@@ -2366,7 +2577,10 @@ function bindTabsImportExport() {
     const next = await updateState((s) => {
       const existingUrls = new Set();
       for (const g of s.groups) {
-        for (const t of g.tabs || []) existingUrls.add(t.url);
+        for (const t of g.tabs || []) {
+          const k = canonicalizeUrl(t.url);
+          if (k) existingUrls.add(k);
+        }
       }
 
       let targetGroup = null;
@@ -2388,7 +2602,8 @@ function bindTabsImportExport() {
       const now = Date.now();
 
       for (const item of items) {
-        if (existingUrls.has(item.url)) {
+        const canonical = canonicalizeUrl(item.url);
+        if (canonical && existingUrls.has(canonical)) {
           duplicates += 1;
           continue;
         }
@@ -2403,7 +2618,7 @@ function bindTabsImportExport() {
           url: item.url,
           savedAt: now,
         });
-        existingUrls.add(item.url);
+        if (canonical) existingUrls.add(canonical);
         added += 1;
       }
       return s;
@@ -2502,12 +2717,16 @@ function bindTabsImportExport() {
       if (pendingImportFileData.kind === "urls") {
         const existingUrls = new Set();
         for (const g of s.groups) {
-          for (const t of g.tabs || []) existingUrls.add(t.url);
+          for (const t of g.tabs || []) {
+            const k = canonicalizeUrl(t.url);
+            if (k) existingUrls.add(k);
+          }
         }
         const inbox = s.groups.find((g) => g.id === "grp_inbox") || s.groups[0];
         const now = Date.now();
         for (const item of pendingImportFileData.items) {
-          if (existingUrls.has(item.url)) {
+          const canonical = canonicalizeUrl(item.url);
+          if (canonical && existingUrls.has(canonical)) {
             duplicates += 1;
             continue;
           }
@@ -2518,7 +2737,7 @@ function bindTabsImportExport() {
             url: item.url,
             savedAt: now,
           });
-          existingUrls.add(item.url);
+          if (canonical) existingUrls.add(canonical);
           added += 1;
         }
         return s;
@@ -2533,8 +2752,12 @@ function bindTabsImportExport() {
           const validTabs = [];
           for (const t of g.tabs || []) {
             const url = normalizeUrl(t.url);
-            if (!isValidWebUrl(url) || seenUrls.has(url)) continue;
-            seenUrls.add(url);
+            const canonical = canonicalizeUrl(url);
+            if (!isValidWebUrl(url) || (canonical && seenUrls.has(canonical))) {
+              if (isValidWebUrl(url)) duplicates += 1;
+              continue;
+            }
+            if (canonical) seenUrls.add(canonical);
             validTabs.push({
               id: uid("tab"),
               title: String(t.title || extractDomain(url) || url),
@@ -2566,10 +2789,13 @@ function bindTabsImportExport() {
         return s;
       }
 
-      // Merge without duplicates
+      // Merge without duplicates (canonical URL matching)
       const existingUrls = new Set();
       for (const g of s.groups) {
-        for (const t of g.tabs || []) existingUrls.add(t.url);
+        for (const t of g.tabs || []) {
+          const k = canonicalizeUrl(t.url);
+          if (k) existingUrls.add(k);
+        }
       }
 
       for (const g of incoming) {
@@ -2592,7 +2818,8 @@ function bindTabsImportExport() {
         for (const t of g.tabs || []) {
           const url = normalizeUrl(t.url);
           if (!isValidWebUrl(url)) continue;
-          if (existingUrls.has(url)) {
+          const canonical = canonicalizeUrl(url);
+          if (canonical && existingUrls.has(canonical)) {
             duplicates += 1;
             continue;
           }
@@ -2602,7 +2829,7 @@ function bindTabsImportExport() {
             url,
             savedAt: t.savedAt || Date.now(),
           });
-          existingUrls.add(url);
+          if (canonical) existingUrls.add(canonical);
           added += 1;
         }
       }
@@ -2874,6 +3101,444 @@ function bindTaskDragAndDrop() {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Smart Deduplication & Vertical Interest Organizer                         */
+/* -------------------------------------------------------------------------- */
+
+function getCachedDuplicateCount(groups) {
+  if (groups === cachedDupRef) return cachedDupCount;
+  cachedDupRef = groups;
+  cachedDupCount = findDuplicateTabs(groups || []).totalDuplicates;
+  return cachedDupCount;
+}
+
+function updateDedupeToolbarButton(state) {
+  const labelEl = document.getElementById("dedupe-btn-label");
+  const countEl = document.getElementById("dedupe-btn-count");
+  if (!labelEl || !countEl) return;
+
+  const totalDuplicates = getCachedDuplicateCount(state?.groups || []);
+  if (totalDuplicates > 0) {
+    labelEl.textContent = "Limpiar duplicados";
+    countEl.textContent = String(totalDuplicates);
+    countEl.hidden = false;
+  } else {
+    labelEl.textContent = "Validar duplicados";
+    countEl.hidden = true;
+  }
+}
+
+function renderCustomVerticalsDrawer(state) {
+  const drawer = document.getElementById("organizer-custom-drawer");
+  const listEl = document.getElementById("custom-verticals-list");
+  const toggleBtn = document.getElementById("btn-toggle-custom-verticals");
+  const countBadge = document.getElementById("custom-verticals-count");
+  if (!drawer || !listEl) return;
+
+  const customVerticals = state?.customVerticals || [];
+  if (countBadge) {
+    countBadge.textContent = String(customVerticals.length);
+    countBadge.hidden = customVerticals.length === 0;
+  }
+  if (toggleBtn) {
+    toggleBtn.setAttribute("aria-expanded", String(organizerCustomOpen));
+  }
+  drawer.hidden = !organizerCustomOpen;
+  if (!organizerCustomOpen) return;
+
+  const closeSvg = icon("close");
+  listEl.innerHTML = customVerticals
+    .map((cv) => {
+      const termsLabel = (cv.terms || []).length ? cv.terms.join(", ") : cv.name;
+      return `
+        <div class="custom-vertical-row" data-cvert-id="${escapeHtml(cv.id)}">
+          <span class="project-dot dot-${escapeHtml(cv.color || "ochre")}"></span>
+          <div class="custom-vertical-main">
+            <span class="custom-vertical-name">${escapeHtml(cv.name)}</span>
+            <span class="custom-vertical-terms font-mono">${escapeHtml(termsLabel)}</span>
+          </div>
+          <button class="btn btn-icon btn-danger-ghost js-remove-cvert" type="button" aria-label="Eliminar vertical personalizada">${closeSvg}</button>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderOrganizerPreview(state) {
+  const panel = document.getElementById("smart-organizer-panel");
+  const listEl = document.getElementById("organizer-proposals-list");
+  const summaryEl = document.getElementById("organizer-summary");
+  const applyBtn = document.getElementById("btn-apply-organizer");
+  const dedupeLabel = document.getElementById("organizer-dedupe-label");
+  const dedupeChk = document.getElementById("chk-organizer-dedupe");
+  if (!panel || !listEl || !summaryEl || !applyBtn) return;
+
+  panel.hidden = !organizerOpen;
+  if (!organizerOpen) return;
+
+  // Sync scope, granularity pills, custom drawer & checkbox
+  panel.querySelectorAll(".js-organizer-scope").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.orgScope === organizerScope));
+  });
+  panel.querySelectorAll(".js-organizer-granularity").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.orgGranularity === organizerGranularity));
+  });
+  if (dedupeChk) dedupeChk.checked = organizerDedupe;
+  renderCustomVerticalsDrawer(state);
+
+  const dupInfo = findDuplicateTabs(state?.groups || []);
+  if (dedupeLabel) {
+    dedupeLabel.textContent =
+      dupInfo.totalDuplicates > 0
+        ? `Eliminar ${dupInfo.totalDuplicates} ${dupInfo.totalDuplicates === 1 ? "URL repetida" : "URLs repetidas"} al aplicar`
+        : "Eliminar duplicados al aplicar (0 detectadas)";
+  }
+
+  const plan = buildOrganizationPlan(state?.groups || [], {
+    scope: organizerScope,
+    dedupe: organizerDedupe,
+    granularity: organizerGranularity,
+    customVerticals: state?.customVerticals || [],
+  });
+
+  if (plan.proposals.length === 0) {
+    listEl.innerHTML = `
+      <div class="empty-state">
+        <strong>${
+          plan.totalScanned === 0
+            ? "Sin pestañas en este alcance"
+            : "Tus pestañas ya están bien organizadas"
+        }</strong>
+        ${
+          plan.totalScanned === 0 && organizerScope === "inbox"
+            ? "Prueba cambiando el alcance a «Todas las pestañas» para reorganizar todos tus grupos."
+            : plan.removedDuplicates > 0
+            ? `No hay cambios de grupo nuevos, pero puedes limpiar ${plan.removedDuplicates} URLs duplicadas.`
+            : "No se detectaron nuevos grupos verticales con las URLs actuales."
+        }
+      </div>
+    `;
+    const canDedupeOnly = plan.removedDuplicates > 0;
+    summaryEl.textContent = canDedupeOnly
+      ? `${plan.removedDuplicates} duplicados listos para limpiar`
+      : `${plan.totalScanned} pestañas analizadas · sin cambios`;
+    applyBtn.disabled = !canDedupeOnly;
+    applyBtn.textContent = canDedupeOnly ? `Limpiar ${plan.removedDuplicates} duplicados` : "Aplicar organización";
+    return;
+  }
+
+  let selectedGroupsCount = 0;
+  let selectedTabsCount = 0;
+
+  listEl.innerHTML = plan.proposals
+    .map((p) => {
+      const checked = !organizerDeselectedKeys.has(p.planKey);
+      if (checked) {
+        selectedGroupsCount += 1;
+        selectedTabsCount += p.movedCount || p.tabs.length;
+      }
+      const sampleDomains = p.domains.slice(0, 4).join(" · ");
+      const extraDomains = p.domains.length > 4 ? ` +${p.domains.length - 4}` : "";
+      const countLabel = p.isNew ? p.tabs.length : p.movedCount;
+      const customTag = p.isCustom ? `<span class="organizer-tag">Personalizada</span>` : "";
+      return `
+        <label class="organizer-row">
+          <input class="js-organizer-pick" type="checkbox" data-plan-key="${escapeHtml(p.planKey)}" ${
+            checked ? "checked" : ""
+          } />
+          <span class="project-dot dot-${escapeHtml(p.color || "slate")}"></span>
+          <div class="organizer-row-main">
+            <div class="organizer-row-top">
+              <span class="organizer-row-name">${escapeHtml(p.name)}</span>
+              ${customTag}
+              <span class="organizer-tag">${p.isNew ? "Nuevo grupo" : "Grupo existente"}</span>
+              <span class="badge badge-${escapeHtml(p.color || "slate")} font-mono">${countLabel}</span>
+            </div>
+            <span class="organizer-domains font-mono">${escapeHtml(sampleDomains)}${escapeHtml(extraDomains)}</span>
+          </div>
+        </label>
+      `;
+    })
+    .join("");
+
+  const parts = [];
+  parts.push(`${selectedTabsCount} ${selectedTabsCount === 1 ? "pestaña" : "pestañas"} → ${selectedGroupsCount} ${selectedGroupsCount === 1 ? "grupo" : "grupos"}`);
+  if (plan.remainingCount > 0) {
+    parts.push(`${plan.remainingCount} sin cambios`);
+  }
+  if (plan.removedDuplicates > 0) {
+    parts.push(`${plan.removedDuplicates} duplicados`);
+  }
+  summaryEl.textContent = parts.join(" · ");
+
+  const nothingSelected = selectedGroupsCount === 0 && plan.removedDuplicates === 0;
+  applyBtn.disabled = nothingSelected;
+  applyBtn.textContent =
+    selectedGroupsCount > 0
+      ? `Aplicar (${selectedGroupsCount} ${selectedGroupsCount === 1 ? "grupo" : "grupos"})`
+      : `Limpiar ${plan.removedDuplicates} duplicados`;
+}
+
+function bindTabOrganizer() {
+  const dedupeBtn = document.getElementById("btn-dedupe-tabs");
+  const openBtn = document.getElementById("btn-open-organizer");
+  const closeBtn = document.getElementById("btn-close-organizer");
+  const cancelBtn = document.getElementById("btn-cancel-organizer");
+  const applyBtn = document.getElementById("btn-apply-organizer");
+  const panel = document.getElementById("smart-organizer-panel");
+  const dedupeChk = document.getElementById("chk-organizer-dedupe");
+
+  dedupeBtn?.addEventListener("click", async () => {
+    if (!currentState || organizerBusy) return;
+    organizerBusy = true;
+    dedupeBtn.disabled = true;
+    try {
+      const totalTabs = (currentState.groups || []).reduce((acc, g) => acc + (g.tabs?.length || 0), 0);
+      const dupCount = getCachedDuplicateCount(currentState.groups || []);
+      if (dupCount === 0) {
+        showToast(`Todo limpio: 0 URLs repetidas en ${totalTabs} pestañas`);
+        return;
+      }
+
+      const prevGroups = structuredClone(currentState.groups);
+      let removedCount = 0;
+      const next = await updateState((s) => {
+        const res = deduplicateGroups(s.groups);
+        s.groups = res.groups;
+        removedCount = res.removedCount;
+        return s;
+      });
+      renderAll(next);
+      showToast(`${removedCount} ${removedCount === 1 ? "URL repetida eliminada" : "URLs repetidas eliminadas"}`, {
+        duration: 6000,
+        onUndo: async () => {
+          const restored = await updateState((s) => {
+            s.groups = prevGroups;
+            return s;
+          });
+          renderAll(restored);
+          showToast("Duplicados restaurados");
+        },
+      });
+    } finally {
+      organizerBusy = false;
+      dedupeBtn.disabled = false;
+    }
+  });
+
+  const closeOrganizer = () => {
+    organizerOpen = false;
+    if (panel) panel.hidden = true;
+  };
+
+  openBtn?.addEventListener("click", () => {
+    if (!currentState) return;
+    if (organizerOpen) {
+      closeOrganizer();
+      return;
+    }
+    const inbox = (currentState.groups || []).find((g) => g.id === "grp_inbox");
+    organizerScope = (inbox?.tabs?.length || 0) > 0 ? "inbox" : "all";
+    organizerDedupe = true;
+    organizerDeselectedKeys = new Set();
+    organizerOpen = true;
+    renderOrganizerPreview(currentState);
+  });
+
+  closeBtn?.addEventListener("click", closeOrganizer);
+  cancelBtn?.addEventListener("click", closeOrganizer);
+
+  panel?.addEventListener("click", async (e) => {
+    const scopeBtn = e.target.closest(".js-organizer-scope");
+    if (scopeBtn && currentState) {
+      const nextScope = scopeBtn.dataset.orgScope === "all" ? "all" : "inbox";
+      if (nextScope !== organizerScope) {
+        organizerScope = nextScope;
+        organizerDeselectedKeys = new Set();
+        renderOrganizerPreview(currentState);
+      }
+      return;
+    }
+
+    const granBtn = e.target.closest(".js-organizer-granularity");
+    if (granBtn && currentState) {
+      const nextGran = granBtn.dataset.orgGranularity === "detailed" ? "detailed" : "broad";
+      if (nextGran !== organizerGranularity) {
+        organizerGranularity = nextGran;
+        organizerDeselectedKeys = new Set();
+        renderOrganizerPreview(currentState);
+      }
+      return;
+    }
+
+    if (e.target.closest("#btn-toggle-custom-verticals") && currentState) {
+      organizerCustomOpen = !organizerCustomOpen;
+      renderCustomVerticalsDrawer(currentState);
+      if (organizerCustomOpen) {
+        document.getElementById("input-cvert-name")?.focus();
+      }
+      return;
+    }
+
+    const removeCvertBtn = e.target.closest(".js-remove-cvert");
+    if (removeCvertBtn && currentState) {
+      const row = removeCvertBtn.closest("[data-cvert-id]");
+      const cvertId = row?.dataset.cvertId;
+      if (!cvertId) return;
+      let removed = null;
+      let removedIdx = -1;
+      const next = await updateState((s) => {
+        if (!Array.isArray(s.customVerticals)) s.customVerticals = [];
+        removedIdx = s.customVerticals.findIndex((cv) => cv.id === cvertId);
+        if (removedIdx !== -1) {
+          removed = structuredClone(s.customVerticals[removedIdx]);
+          s.customVerticals.splice(removedIdx, 1);
+        }
+        return s;
+      });
+      organizerDeselectedKeys = new Set();
+      renderAll(next);
+      if (removed) {
+        showToast(`Vertical "${removed.name}" eliminada`, {
+          onUndo: async () => {
+            const restored = await updateState((s) => {
+              if (!Array.isArray(s.customVerticals)) s.customVerticals = [];
+              if (!s.customVerticals.some((cv) => cv.id === removed.id)) {
+                const idx = Math.min(Math.max(0, removedIdx), s.customVerticals.length);
+                s.customVerticals.splice(idx, 0, removed);
+              }
+              return s;
+            });
+            renderAll(restored);
+          },
+        });
+      }
+    }
+  });
+
+  document.getElementById("form-custom-vertical")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nameInput = document.getElementById("input-cvert-name");
+    const termsInput = document.getElementById("input-cvert-terms");
+    const colorSel = document.getElementById("select-cvert-color");
+    const name = nameInput?.value.trim() || "";
+    if (!name) return;
+
+    const terms = parseCustomVerticalTerms(termsInput?.value || "");
+    const color = colorSel?.value || "ochre";
+
+    const next = await updateState((s) => {
+      if (!Array.isArray(s.customVerticals)) s.customVerticals = [];
+      const existing = s.customVerticals.find((cv) => cv.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        existing.name = name;
+        existing.color = color;
+        existing.terms = [...new Set([...(existing.terms || []), ...terms])];
+      } else {
+        s.customVerticals.push({
+          id: uid("cvert"),
+          name,
+          color,
+          terms,
+          createdAt: Date.now(),
+        });
+      }
+      return s;
+    });
+
+    if (nameInput) nameInput.value = "";
+    if (termsInput) termsInput.value = "";
+    organizerDeselectedKeys = new Set();
+    renderAll(next);
+    showToast(`Vertical "${name}" guardada`);
+  });
+
+  dedupeChk?.addEventListener("change", () => {
+    organizerDedupe = Boolean(dedupeChk.checked);
+    if (currentState) renderOrganizerPreview(currentState);
+  });
+
+  panel?.addEventListener("change", (e) => {
+    const pick = e.target.closest(".js-organizer-pick");
+    if (!pick || !currentState) return;
+    const key = pick.dataset.planKey;
+    if (!key) return;
+    if (pick.checked) {
+      organizerDeselectedKeys.delete(key);
+    } else {
+      organizerDeselectedKeys.add(key);
+    }
+    renderOrganizerPreview(currentState);
+  });
+
+  applyBtn?.addEventListener("click", async () => {
+    if (!currentState || organizerBusy) return;
+    organizerBusy = true;
+    applyBtn.disabled = true;
+    try {
+      const plan = buildOrganizationPlan(currentState.groups || [], {
+        scope: organizerScope,
+        dedupe: organizerDedupe,
+        granularity: organizerGranularity,
+        customVerticals: currentState.customVerticals || [],
+      });
+      const selectedKeys = plan.proposals
+        .filter((p) => !organizerDeselectedKeys.has(p.planKey))
+        .map((p) => p.planKey);
+
+      if (selectedKeys.length === 0 && plan.removedDuplicates === 0) {
+        showToast("No hay cambios seleccionados para aplicar");
+        return;
+      }
+
+      const prevGroups = structuredClone(currentState.groups);
+      let summary = { movedTabs: 0, createdGroups: 0, removedDuplicates: 0 };
+
+      const next = await updateState((s) => {
+        const res = applyOrganizationPlan(s.groups, plan, selectedKeys);
+        s.groups = res.groups;
+        summary = res;
+        return s;
+      });
+
+      closeOrganizer();
+      renderAll(next);
+
+      const msgParts = [];
+      if (summary.movedTabs > 0) {
+        msgParts.push(
+          `${summary.movedTabs} ${summary.movedTabs === 1 ? "pestaña organizada" : "pestañas organizadas"}`
+        );
+      }
+      if (summary.createdGroups > 0) {
+        msgParts.push(
+          `${summary.createdGroups} ${summary.createdGroups === 1 ? "grupo nuevo" : "grupos nuevos"}`
+        );
+      }
+      if (summary.removedDuplicates > 0) {
+        msgParts.push(
+          `${summary.removedDuplicates} ${summary.removedDuplicates === 1 ? "duplicado eliminado" : "duplicados eliminados"}`
+        );
+      }
+
+      showToast(msgParts.join(" · ") || "Organización aplicada", {
+        duration: 6000,
+        onUndo: async () => {
+          const restored = await updateState((s) => {
+            s.groups = prevGroups;
+            return s;
+          });
+          renderAll(restored);
+          showToast("Organización revertida");
+        },
+      });
+    } finally {
+      organizerBusy = false;
+      applyBtn.disabled = false;
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Boot                                                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -2886,6 +3551,7 @@ async function init() {
   bindPomodoroConfig();
   bindProjects();
   bindTabsImportExport();
+  bindTabOrganizer();
   bindSoundModule();
   bindTaskDragAndDrop();
 
@@ -2907,7 +3573,15 @@ async function init() {
 
   renderAll(state);
 
-  subscribeState((updated) => renderAll(updated));
+  subscribeState((updated) => scheduleBackgroundRender(updated));
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && pendingRenderState) {
+      const next = pendingRenderState;
+      pendingRenderState = null;
+      renderAll(next);
+    }
+  });
 
   setInterval(() => {
     updateLiveClock();

@@ -39,6 +39,8 @@ export const ICONS = {
   copy: `<svg class="icon icon-sm" ${BASE}><rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v6A1.5 1.5 0 0 0 5.5 13H7"/></svg>`,
   calendar: `<svg class="icon icon-sm" ${BASE}><rect x="3.5" y="4.5" width="13" height="12" rx="1.75"/><path d="M3.5 8.5h13M7 3v3M13 3v3"/></svg>`,
   edit: `<svg class="icon icon-sm" ${BASE}><path d="M13.25 4.25l2.5 2.5-8.5 8.5H4.75v-2.5l8.5-8.5z"/></svg>`,
+  sparkles: `<svg class="icon icon-sm" ${BASE}><path d="M10 3.25l1.35 3.4 3.4 1.35-3.4 1.35L10 12.75l-1.35-3.4-3.4-1.35 3.4-1.35L10 3.25z"/><path d="M15.25 12.5l.65 1.6 1.6.65-1.6.65-.65 1.6-.65-1.6-1.6-.65 1.6-.65.65-1.6z"/></svg>`,
+  dedupe: `<svg class="icon icon-sm" ${BASE}><rect x="3.75" y="5.5" width="8.5" height="10.5" rx="1.5"/><path d="M7.5 5.5V4.5A1.5 1.5 0 0 1 9 3h5.75a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-2.5"/><path d="M6.25 10.75l1.5 1.5 2.75-3"/></svg>`,
   grip: `<svg class="icon icon-sm" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7.5" cy="5.5" r="1.25"/><circle cx="12.5" cy="5.5" r="1.25"/><circle cx="7.5" cy="10" r="1.25"/><circle cx="12.5" cy="10" r="1.25"/><circle cx="7.5" cy="14.5" r="1.25"/><circle cx="12.5" cy="14.5" r="1.25"/></svg>`,
 };
 

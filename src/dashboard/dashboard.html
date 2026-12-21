@@ -298,19 +298,132 @@
               </div>
             </header>
 
-            <div class="toolbar">
+            <!-- Smart Vertical Organizer Preview Panel (Flat Surface, Hidden Until Triggered) -->
+            <section id="smart-organizer-panel" class="surface organizer-panel" hidden>
+              <div class="organizer-head">
+                <div>
+                  <h2 class="organizer-title">Organizador por intereses verticales</h2>
+                  <p class="setting-sub">Analiza tus URLs de forma 100% local por dominio, tema y título. Revisa la propuesta antes de aplicarla.</p>
+                </div>
+                <button id="btn-close-organizer" class="btn btn-icon btn-ghost" type="button" aria-label="Cerrar organizador">
+                  <span data-icon="close"></span>
+                </button>
+              </div>
+
+              <div class="organizer-controls">
+                <div class="organizer-controls-left">
+                  <div class="filter-pills" role="group" aria-label="Alcance del análisis">
+                    <button class="filter-pill js-organizer-scope" data-org-scope="inbox" aria-pressed="true" type="button">Solo Pestañas guardadas</button>
+                    <button class="filter-pill js-organizer-scope" data-org-scope="all" aria-pressed="false" type="button">Todas las pestañas</button>
+                  </div>
+                  <div class="filter-pills" role="group" aria-label="Nivel de agrupación">
+                    <button class="filter-pill js-organizer-granularity" data-org-granularity="broad" aria-pressed="true" type="button" title="Agrupa en menos categorías amplias sin crear micro-grupos por dominio">Amplio</button>
+                    <button class="filter-pill js-organizer-granularity" data-org-granularity="detailed" aria-pressed="false" type="button" title="Separa en verticales específicas y agrupa dominios recurrentes">Detallado</button>
+                  </div>
+                </div>
+                <div class="organizer-controls-right">
+                  <button id="btn-toggle-custom-verticals" class="btn btn-secondary btn-sm" type="button" aria-expanded="false">
+                    <span data-icon="sliders"></span>
+                    <span>Mis verticales</span>
+                    <span id="custom-verticals-count" class="badge badge-neutral font-mono" hidden>0</span>
+                  </button>
+                  <label class="organizer-dedupe-toggle">
+                    <input id="chk-organizer-dedupe" type="checkbox" checked />
+                    <span id="organizer-dedupe-label">Eliminar duplicados al aplicar</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Custom Verticals Editor Drawer -->
+              <div id="organizer-custom-drawer" class="organizer-custom-drawer" hidden>
+                <p class="setting-sub" style="margin:0;">Crea verticales propias por palabras clave o dominios. Tienen prioridad incluso en YouTube, Udemy, Reddit o GitHub.</p>
+                <div id="custom-verticals-list" class="custom-verticals-list"></div>
+                <form id="form-custom-vertical" class="custom-vertical-form">
+                  <input id="input-cvert-name" class="input input-compact" type="text" placeholder="Nombre (ej. Blender, AWS, Inglés)" maxlength="40" required autocomplete="off" />
+                  <input id="input-cvert-terms" class="input input-compact" type="text" placeholder="Palabras clave o dominios (ej. blender, geometry nodes, polyhaven.com)" maxlength="240" autocomplete="off" />
+                  <select id="select-cvert-color" class="input input-compact" aria-label="Color de la vertical">
+                    <option value="ochre">Ocre</option>
+                    <option value="slate">Pizarra</option>
+                    <option value="sage">Salvia</option>
+                    <option value="lavender">Lavanda</option>
+                    <option value="clay">Arcilla</option>
+                  </select>
+                  <button class="btn btn-secondary btn-sm" type="submit">Añadir</button>
+                </form>
+              </div>
+
+              <div id="organizer-proposals-list" class="organizer-list"></div>
+
+              <div class="organizer-footer">
+                <span id="organizer-summary" class="setting-sub font-mono">0 grupos sugeridos</span>
+                <div class="create-actions">
+                  <button id="btn-cancel-organizer" class="btn btn-ghost btn-sm" type="button">Cancelar</button>
+                  <button id="btn-apply-organizer" class="btn btn-primary btn-sm" type="button">Aplicar organización</button>
+                </div>
+              </div>
+            </section>
+
+            <div class="toolbar tabs-toolbar">
               <div class="search-box">
                 <span class="search-icon" data-icon="search"></span>
                 <input id="input-tab-search" class="input search-input" type="search" placeholder="Filtrar pestañas o dominios..." />
+              </div>
+              <div class="tabs-toolbar-actions">
+                <button id="btn-dedupe-tabs" class="btn btn-secondary btn-sm" type="button" title="Validar y limpiar URLs repetidas (ignora www, / final y parámetros utm)">
+                  <span data-icon="dedupe"></span>
+                  <span id="dedupe-btn-label">Validar duplicados</span>
+                  <span id="dedupe-btn-count" class="badge badge-clay font-mono" hidden>0</span>
+                </button>
+                <button id="btn-open-organizer" class="btn btn-secondary btn-sm" type="button" title="Analiza tus URLs y sugiere grupos según intereses verticales">
+                  <span data-icon="sparkles"></span>
+                  <span>Organizar por intereses</span>
+                </button>
               </div>
             </div>
 
             <!-- Saved Groups List (Primary Content First) -->
             <div id="groups-container" class="groups-stack"></div>
 
-            <!-- Collapsible Utilities Below Tabs List (Side-by-Side) -->
+            <!-- Collapsible Utilities Below Tabs List (Stacked Vertically) -->
             <div class="tabs-tools-grid">
-              <!-- Collapsible Tab Picker -->
+              <!-- 1. Collapsible New Group Form -->
+              <section id="card-new-group" class="surface collapsible-card is-collapsed">
+                <button id="btn-toggle-new-group" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="form-new-group">
+                  <span class="collapsible-head-left">
+                    <span class="collapsible-icon" data-icon="plus"></span>
+                    <span class="collapsible-title">Nuevo grupo</span>
+                  </span>
+                  <span class="collapsible-chevron" data-icon="chevron"></span>
+                </button>
+                <form id="form-new-group" class="collapsible-body">
+                  <div class="create-grid">
+                    <div>
+                      <label class="field-label" for="input-group-name">Nombre del grupo</label>
+                      <input id="input-group-name" class="input" type="text" placeholder="Ej. Producto, Finanzas, Investigación" required maxlength="40" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="input-group-domains">Dominios automáticos (opcional)</label>
+                      <input id="input-group-domains" class="input" type="text" placeholder="Ej. figma.com, linear.app" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="select-group-color">Etiqueta</label>
+                      <select id="select-group-color" class="input">
+                        <option value="slate">Azul pizarra</option>
+                        <option value="sage">Verde salvia</option>
+                        <option value="ochre">Ocre cálido</option>
+                        <option value="lavender">Lavanda</option>
+                        <option value="clay">Arcilla</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="create-actions">
+                    <button id="btn-cancel-group" class="btn btn-ghost btn-sm" type="button">Limpiar</button>
+                    <button class="btn btn-primary btn-sm" type="submit">Crear grupo</button>
+                  </div>
+                </form>
+              </section>
+
+              <!-- 2. Collapsible Tab Picker -->
               <section id="card-select-tabs" class="surface collapsible-card is-collapsed">
                 <button id="btn-toggle-select-tabs" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="select-tabs-panel">
                   <span class="collapsible-head-left">
@@ -341,46 +454,8 @@
                 </div>
               </section>
 
-              <!-- Collapsible New Group Form -->
-              <section id="card-new-group" class="surface collapsible-card is-collapsed">
-                <button id="btn-toggle-new-group" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="form-new-group">
-                  <span class="collapsible-head-left">
-                    <span class="collapsible-icon" data-icon="plus"></span>
-                    <span class="collapsible-title">Nuevo grupo</span>
-                  </span>
-                  <span class="collapsible-chevron" data-icon="chevron"></span>
-                </button>
-                <form id="form-new-group" class="collapsible-body">
-                  <div class="create-stack">
-                    <div>
-                      <label class="field-label" for="input-group-name">Nombre del grupo</label>
-                      <input id="input-group-name" class="input" type="text" placeholder="Ej. Producto, Finanzas, Investigación" required maxlength="40" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="input-group-domains">Dominios automáticos (opcional)</label>
-                      <input id="input-group-domains" class="input" type="text" placeholder="Ej. figma.com, linear.app" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="select-group-color">Etiqueta</label>
-                      <select id="select-group-color" class="input">
-                        <option value="slate">Azul pizarra</option>
-                        <option value="sage">Verde salvia</option>
-                        <option value="ochre">Ocre cálido</option>
-                        <option value="lavender">Lavanda</option>
-                        <option value="clay">Arcilla</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class="create-actions">
-                    <button id="btn-cancel-group" class="btn btn-ghost btn-sm" type="button">Limpiar</button>
-                    <button class="btn btn-primary btn-sm" type="submit">Crear grupo</button>
-                  </div>
-                </form>
-              </section>
-            </div>
-
-            <!-- Import / Export Module (At the Very End, Collapsible) -->
-            <section id="card-tabs-io" class="surface collapsible-card is-collapsed tabs-io-section">
+              <!-- 3. Import / Export Module -->
+              <section id="card-tabs-io" class="surface collapsible-card is-collapsed tabs-io-section">
               <button id="btn-toggle-io-tabs" class="collapsible-head js-collapsible-toggle" type="button" aria-expanded="false" aria-controls="tabs-io-panel">
                 <span class="collapsible-head-left">
                   <span class="collapsible-icon" data-icon="transfer"></span>
@@ -479,7 +554,8 @@
                   </div>
                 </div>
               </div>
-            </section>
+              </section>
+            </div>
           </section>
 
           <!-- VIEW 3: METAS Y TAREAS -->

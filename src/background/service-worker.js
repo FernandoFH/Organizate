@@ -9,6 +9,7 @@
 
 import { getState, setState, STORAGE_KEY } from "../shared/storage.js";
 import { extractDomain, getTodayKey, isTrackableUrl, uid } from "../shared/utils.js";
+import { canonicalizeUrl } from "../shared/tab-organizer.js";
 
 const ALARM_POMODORO_END = "organizate_pomodoro_end";
 const ALARM_POMODORO_BADGE = "organizate_pomodoro_badge";
@@ -330,10 +331,13 @@ async function collapseCurrentWindowTabs({ targetGroupId = null, autoGroup = tru
     state.groups.unshift(inbox);
   }
 
-  // Global dedupe: collect every URL already saved in ANY group.
+  // Global canonical dedupe: collect every normalized URL already saved in ANY group.
   const existingUrls = new Set();
   for (const g of state.groups) {
-    for (const t of g.tabs || []) existingUrls.add(t.url);
+    for (const t of g.tabs || []) {
+      const key = canonicalizeUrl(t.url);
+      if (key) existingUrls.add(key);
+    }
   }
 
   const now = Date.now();
@@ -342,7 +346,8 @@ async function collapseCurrentWindowTabs({ targetGroupId = null, autoGroup = tru
 
   for (const tab of eligibleTabs) {
     // Skip URLs already saved anywhere (also dedupes repeats within this batch).
-    if (existingUrls.has(tab.url)) {
+    const canonical = canonicalizeUrl(tab.url);
+    if (canonical && existingUrls.has(canonical)) {
       duplicateCount += 1;
       continue;
     }
@@ -369,7 +374,7 @@ async function collapseCurrentWindowTabs({ targetGroupId = null, autoGroup = tru
       url: tab.url,
       savedAt: now,
     });
-    existingUrls.add(tab.url);
+    if (canonical) existingUrls.add(canonical);
     savedCount += 1;
   }
 
@@ -425,18 +430,35 @@ async function listOpenTabs() {
 async function restoreGroupTabs(groupId, removeAfterRestore = false) {
   const state = await getState();
   const group = state.groups.find((g) => g.id === groupId);
-  if (!group || group.tabs.length === 0) return { restoredCount: 0 };
+  if (!group || group.tabs.length === 0) return { restoredCount: 0, removedTabs: [] };
 
-  for (const item of group.tabs) {
-    await chrome.tabs.create({ url: item.url, active: false });
+  const tabsToRestore = structuredClone(group.tabs);
+  const openedIds = new Set();
+  const openedTabs = [];
+
+  for (const item of tabsToRestore) {
+    try {
+      await chrome.tabs.create({ url: item.url, active: false });
+      openedIds.add(item.id);
+      openedTabs.push(item);
+    } catch {
+      // Skip unopenable URLs without aborting remaining tabs
+    }
   }
 
-  const count = group.tabs.length;
-  if (removeAfterRestore) {
-    group.tabs = [];
-    await setState(state);
+  if (removeAfterRestore && openedIds.size > 0) {
+    const latestState = await getState();
+    const latestGroup = latestState.groups.find((g) => g.id === groupId);
+    if (latestGroup) {
+      latestGroup.tabs = (latestGroup.tabs || []).filter((t) => !openedIds.has(t.id));
+      await setState(latestState);
+    }
   }
-  return { restoredCount: count };
+
+  return {
+    restoredCount: openedTabs.length,
+    removedTabs: removeAfterRestore ? openedTabs : [],
+  };
 }
 
 async function openDashboardTab(hash = "") {
