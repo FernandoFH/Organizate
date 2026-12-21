@@ -110,11 +110,52 @@
           <!-- VIEW 1: HOY -->
           <section id="view-today" class="view-section">
             <header class="today-header">
-              <div>
+              <div class="today-greeting-wrap">
                 <p id="today-date" class="today-date"></p>
                 <h1 id="today-greeting" class="today-title font-serif">Buenos días</h1>
               </div>
-              <div id="live-clock" class="live-clock font-mono">09:00</div>
+              <div id="world-clocks" class="world-clocks" aria-label="Relojes mundiales">
+                <div class="world-clock" data-clock-id="cdmx">
+                  <div class="world-clock-city">
+                    <span class="world-clock-period" data-clock-period aria-hidden="true"></span>
+                    <span class="world-clock-name">Ciudad de México</span>
+                  </div>
+                  <div class="world-clock-reading">
+                    <time class="world-clock-time font-mono" data-clock-time>--:--</time>
+                    <span class="world-clock-shift font-mono" data-clock-shift hidden></span>
+                  </div>
+                </div>
+                <div class="world-clock" data-clock-id="nyc">
+                  <div class="world-clock-city">
+                    <span class="world-clock-period" data-clock-period aria-hidden="true"></span>
+                    <span class="world-clock-name">Nueva York</span>
+                  </div>
+                  <div class="world-clock-reading">
+                    <time class="world-clock-time font-mono" data-clock-time>--:--</time>
+                    <span class="world-clock-shift font-mono" data-clock-shift hidden></span>
+                  </div>
+                </div>
+                <div class="world-clock" data-clock-id="ba">
+                  <div class="world-clock-city">
+                    <span class="world-clock-period" data-clock-period aria-hidden="true"></span>
+                    <span class="world-clock-name">Buenos Aires</span>
+                  </div>
+                  <div class="world-clock-reading">
+                    <time class="world-clock-time font-mono" data-clock-time>--:--</time>
+                    <span class="world-clock-shift font-mono" data-clock-shift hidden></span>
+                  </div>
+                </div>
+                <div class="world-clock" data-clock-id="syd">
+                  <div class="world-clock-city">
+                    <span class="world-clock-period" data-clock-period aria-hidden="true"></span>
+                    <span class="world-clock-name">Sydney, Australia</span>
+                  </div>
+                  <div class="world-clock-reading">
+                    <time class="world-clock-time font-mono" data-clock-time>--:--</time>
+                    <span class="world-clock-shift font-mono" data-clock-shift hidden></span>
+                  </div>
+                </div>
+              </div>
             </header>
 
             <div class="today-grid">

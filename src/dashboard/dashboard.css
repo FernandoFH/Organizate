@@ -311,8 +311,12 @@ body {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 24px;
   margin-bottom: 32px;
+}
+
+.today-greeting-wrap {
+  flex-shrink: 0;
 }
 
 .today-date {
@@ -329,12 +333,103 @@ body {
   color: var(--ink-primary);
 }
 
-.live-clock {
-  font-size: 28px;
+.world-clocks {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.world-clock {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 2px 14px;
+  min-width: 0;
+}
+
+.world-clock:first-child {
+  padding-left: 0;
+}
+
+.world-clock:last-child {
+  padding-right: 0;
+}
+
+.world-clock + .world-clock {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.world-clock-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.world-clock-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world-clock-period {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--ink-tertiary);
+}
+
+.world-clock-period .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.world-clock-period.is-day {
+  color: var(--ochre-ink);
+}
+
+.world-clock-reading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.world-clock-time {
+  font-size: 21px;
   font-weight: 500;
   letter-spacing: -0.03em;
   color: var(--ink-secondary);
   line-height: 1;
+}
+
+.world-clock.is-local .world-clock-city {
+  color: var(--ink-primary);
+}
+
+.world-clock.is-local .world-clock-time {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.world-clock-shift {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.world-clock-shift[hidden] {
+  display: none;
 }
 
 .view-header {
@@ -1889,6 +1984,21 @@ body {
 }
 
 /* Responsive */
+@media (max-width: 1120px) {
+  .today-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+  }
+
+  .world-clocks {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
 @media (max-width: 900px) {
   .app-layout {
     grid-template-columns: 1fr;
@@ -1943,5 +2053,24 @@ body {
   .tabs-toolbar-actions {
     width: 100%;
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 600px) {
+  .world-clocks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 0;
+  }
+
+  .world-clock:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+    padding-right: 12px;
+  }
+
+  .world-clock:nth-child(even) {
+    border-left: 1px solid var(--border-subtle);
+    padding-left: 14px;
+    padding-right: 0;
   }
 }

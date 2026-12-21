@@ -22,6 +22,7 @@ export const ICONS = {
   external: `<svg class="icon icon-sm" ${BASE}><path d="M11.5 4.5h4v4"/><path d="M9.5 10.5l6-6"/><path d="M14.5 11.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/></svg>`,
   arrowRight: `<svg class="icon icon-sm" ${BASE}><path d="M4.5 10h11"/><path d="M11 5.5L15.5 10 11 14.5"/></svg>`,
   sun: `<svg class="icon" ${BASE}><circle cx="10" cy="10" r="3.25"/><path d="M10 3v1.5M10 15.5V17M3 10h1.5M15.5 10H17M5.05 5.05l1.06 1.06M13.89 13.89l1.06 1.06M14.95 5.05l-1.06 1.06M6.11 13.89l-1.06 1.06"/></svg>`,
+  moon: `<svg class="icon" ${BASE}><path d="M15.75 11.75A6.25 6.25 0 0 1 8.25 4.25a6.25 6.25 0 1 0 7.5 7.5z"/></svg>`,
   folder: `<svg class="icon" ${BASE}><path d="M3.5 6a1.5 1.5 0 0 1 1.5-1.5h3.25l1.5 1.75H15A1.5 1.5 0 0 1 16.5 7.75v6.75A1.5 1.5 0 0 1 15 16H5a1.5 1.5 0 0 1-1.5-1.5V6z"/></svg>`,
   search: `<svg class="icon" ${BASE}><circle cx="9" cy="9" r="5.25"/><path d="M13 13l3.25 3.25"/></svg>`,
   close: `<svg class="icon icon-sm" ${BASE}><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>`,

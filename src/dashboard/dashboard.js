@@ -414,18 +414,122 @@ function renderCompactTaskMeta(task) {
   return parts.length ? `<div class="task-meta-group">${parts.join("")}</div>` : "";
 }
 
-function updateLiveClock() {
+const WORLD_CLOCKS = [
+  {
+    id: "cdmx",
+    label: "Ciudad de México",
+    timeZone: "America/Mexico_City",
+    aliases: ["America/Mexico_City", "Mexico/General"],
+  },
+  {
+    id: "nyc",
+    label: "Nueva York",
+    timeZone: "America/New_York",
+    aliases: ["America/New_York", "US/Eastern"],
+  },
+  {
+    id: "ba",
+    label: "Buenos Aires",
+    timeZone: "America/Argentina/Buenos_Aires",
+    aliases: ["America/Argentina/Buenos_Aires", "America/Buenos_Aires"],
+  },
+  {
+    id: "syd",
+    label: "Sydney, Australia",
+    timeZone: "Australia/Sydney",
+    aliases: ["Australia/Sydney", "Australia/NSW"],
+  },
+].map((clock) => ({
+  ...clock,
+  partsFormatter: new Intl.DateTimeFormat("en-US", {
+    timeZone: clock.timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }),
+  tooltipFormatter: new Intl.DateTimeFormat("es-ES", {
+    timeZone: clock.timeZone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZoneName: "short",
+  }),
+}));
+
+const CLOCK_SUN_SVG = icon("sun");
+const CLOCK_MOON_SVG = icon("moon");
+let lastClockMinuteKey = "";
+
+function updateLiveClock(force = false) {
   const now = new Date();
+  const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`;
+  if (!force && minuteKey === lastClockMinuteKey) return;
+  lastClockMinuteKey = minuteKey;
+
   const dateEl = document.getElementById("today-date");
   const greetEl = document.getElementById("today-greeting");
-  const clockEl = document.getElementById("live-clock");
 
   if (dateEl) dateEl.textContent = formatFriendlyDate(now);
   if (greetEl) greetEl.textContent = getGreeting(now);
-  if (clockEl) {
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    clockEl.textContent = `${hh}:${mm}`;
+
+  const clocksWrap = document.getElementById("world-clocks");
+  if (!clocksWrap) return;
+
+  const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  const localMid = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+
+  for (const clock of WORLD_CLOCKS) {
+    const cell = clocksWrap.querySelector(`[data-clock-id="${clock.id}"]`);
+    if (!cell) continue;
+
+    const parts = {};
+    for (const part of clock.partsFormatter.formatToParts(now)) {
+      if (part.type !== "literal") parts[part.type] = part.value;
+    }
+
+    const hh = parts.hour === "24" ? "00" : parts.hour || "00";
+    const mm = parts.minute || "00";
+    const hourNum = Number(hh);
+    const isDay = hourNum >= 6 && hourNum < 19;
+    const isLocal = clock.aliases.includes(localTz);
+
+    const targetMid = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+    const diffDays = Math.round((targetMid - localMid) / 86400000);
+
+    cell.classList.toggle("is-local", isLocal);
+
+    const timeEl = cell.querySelector("[data-clock-time]");
+    if (timeEl) {
+      timeEl.textContent = `${hh}:${mm}`;
+      timeEl.setAttribute("datetime", `${parts.year}-${parts.month}-${parts.day}T${hh}:${mm}`);
+    }
+
+    const shiftEl = cell.querySelector("[data-clock-shift]");
+    if (shiftEl) {
+      if (diffDays !== 0) {
+        shiftEl.textContent = diffDays > 0 ? `+${diffDays}d` : `${diffDays}d`;
+        shiftEl.hidden = false;
+      } else {
+        shiftEl.hidden = true;
+      }
+    }
+
+    const periodEl = cell.querySelector("[data-clock-period]");
+    if (periodEl) {
+      const nextPeriod = isDay ? "day" : "night";
+      if (periodEl.dataset.period !== nextPeriod) {
+        periodEl.dataset.period = nextPeriod;
+        periodEl.innerHTML = isDay ? CLOCK_SUN_SVG : CLOCK_MOON_SVG;
+      }
+      periodEl.classList.toggle("is-day", isDay);
+    }
+
+    const dateDesc = clock.tooltipFormatter.format(now);
+    const dateCap = dateDesc.charAt(0).toUpperCase() + dateDesc.slice(1);
+    cell.title = isLocal ? `${clock.label} (Hora local) · ${dateCap}` : `${clock.label} · ${dateCap}`;
   }
 }
 
@@ -3576,10 +3680,13 @@ async function init() {
   subscribeState((updated) => scheduleBackgroundRender(updated));
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && pendingRenderState) {
-      const next = pendingRenderState;
-      pendingRenderState = null;
-      renderAll(next);
+    if (!document.hidden) {
+      updateLiveClock(true);
+      if (pendingRenderState) {
+        const next = pendingRenderState;
+        pendingRenderState = null;
+        renderAll(next);
+      }
     }
   });
 
