@@ -9,9 +9,9 @@ Lista actualizada de todo lo completado en **Organizate v1.0** y el checklist ex
 - [x] Arquitectura modular Manifest V3 (`src/background`, `src/popup`, `src/dashboard`, `src/blocked`, `src/shared`, `assets/icons`).
 - [x] Sistema de diseño minimalista cálido (`DESIGN.md`, `tokens.css`, `components.css`) con modo claro/oscuro automático y manual (`theme-init.js`).
 - [x] Íconos vectoriales y PNG con transparencia real en `16px`, `32px`, `48px` y `128px`.
-- [x] **Hoy**: reloj en vivo, Pomodoro editable inline + modo **Foco libre** (1h/2h/3h/4h o personalizado hasta 12h en formato `HH:MM:SS`), tareas con **Drag & Drop** para priorizar, pestañas *Pendientes / Cumplidas*, sonido ambiente y favoritos rápidos.
+- [x] **Hoy**: 4 relojes mundiales en orden cronológico (CDMX, Nueva York, Buenos Aires, Sydney) con día/noche y desfase, Pomodoro editable inline + modo **Foco libre** (1h/2h/3h/4h o personalizado hasta 12h en formato `HH:MM:SS`), tareas con **Drag & Drop** para priorizar, pestañas *Pendientes / Cumplidas*, sonido ambiente y favoritos rápidos.
 - [x] **Proyectos (barra lateral)**: lista de proyectos con color y contador, creación rápida inline, vista por proyecto con barra de progreso, prioridad cíclica (`Alta`/`Media`/`Baja`), fecha límite (*deadline*) con detección de vencidas y ordenamiento manual/prioridad/fecha.
-- [x] **Pestañas y grupos**: colapso con deduplicación global, grupos colapsables tipo acordeón, edición inline de grupos (nombre, dominios, color), paneles inferiores colapsables (*Archivar pestañas específicas*, *Nuevo grupo*) e **Importar / Exportar** al final (lista de URLs tipo OneTab/Markdown y respaldo JSON con confirmación en dos pasos).
+- [x] **Pestañas y grupos**: colapso con deduplicación global, organizador local por intereses verticales (con verticales personalizadas), grupos colapsables tipo acordeón, edición inline de grupos (nombre, dominios, color), paneles inferiores colapsables (*Archivar pestañas específicas*, *Nuevo grupo*) e **Importar / Exportar** al final (lista de URLs tipo OneTab/Markdown y respaldo JSON con confirmación en dos pasos).
 - [x] **Sonido ambiente de enfoque (100% local)**: sintetizador Web Audio offline (`src/shared/ambient-audio.js`) con 5 paisajes combinables (*Estática*, *Lluvia*, *Mar*, *Biblioteca*, *Marrón*), volumen, campana suave al terminar y sincronización opcional con Pomodoro/Foco libre.
 - [x] **Bloqueador de sitios y Tiempo**: redirección con `declarativeNetRequest` a pantalla de pausa (`src/blocked/`), `onlyDuringFocus: true` por defecto (compatible con Pomodoro y Foco libre), y seguimiento local de tiempo por grupo y dominio.
 - [x] **Seguridad UX**: botón *Deshacer (Undo)* de 5s en el toast al borrar tareas, pestañas, grupos o proyectos; popup sincronizado con *Hoy* y *Foco libre*.
@@ -35,20 +35,18 @@ Todo lo que exige Google para aprobar y publicar la extensión v1.0:
 - [ ] **Probar en pantalla chica y zoom 125%** (popup de `380px` y tablero sin scroll horizontal).
 
 ### 2. Privacidad, Políticas y Permisos (clave para pasar revisión)
-- [ ] **Publicar una Política de Privacidad con URL pública** (requisito obligatorio porque la extensión usa `tabs` y `host_permissions`):
-  - Crear `docs/privacy.html` (o página en GitHub Pages / dominio propio) accesible por HTTPS.
-  - Declarar explícitamente que **100% de los datos se guardan localmente en el navegador (`chrome.storage.local` y `localStorage`)**, que no hay servidores externos, ni analítica, ni rastreo, ni venta de datos.
-- [ ] **Auditoría rápida de cumplimiento (CSP & Seguridad)**:
-  - Confirmar que no existan `eval`, scripts externos, `innerHTML` sin `escapeHtml`, ni `console.log` con URLs del usuario.
-  - Revisar que `manifest.json` declare solo permisos realmente usados (`storage`, `tabs`, `alarms`, `declarativeNetRequest`, `notifications`, `favicon`, `<all_urls>`).
-- [ ] **Preparar las justificaciones exactas para el formulario de revisión de Google**:
+- [x] **Crear Política de Privacidad (`docs/privacy.html`)**: declara explícitamente almacenamiento 100% local (`chrome.storage.local`, `chrome.storage.session` y `localStorage`), cero servidores externos, cero analítica y uso de cada permiso.
+- [ ] **Activar URL pública HTTPS para la política** (activar GitHub Pages en `Settings → Pages → Branch: main / Folder: /docs` → `https://fernandofh.github.io/Organizate/privacy.html`, o alojarla en `fernandoh.com`).
+- [x] **Auditoría de cumplimiento (CSP & Seguridad)**:
+  - Verificado: sin `eval`, sin scripts externos, sin `console.log` con URLs del usuario, sin llamadas de red externas (`getFaviconUrl` y permiso `favicon` eliminados).
+  - `manifest.json` declara únicamente los 5 permisos en uso real (`storage`, `tabs`, `alarms`, `declarativeNetRequest`, `notifications`) + `<all_urls>`.
+- [x] **Justificaciones preparadas para el formulario de revisión de Google**:
   - **Propósito único (*Single Purpose*)**: *"Espacio local de productividad en Nueva Pestaña para enfocar la atención: gestiona pestañas en grupos, temporizador de enfoque, tareas por proyecto y bloqueo de distracciones."*
   - `storage`: guardar grupos de pestañas, proyectos, tareas, metas, favoritos, ajustes de sonido y métricas locales.
   - `tabs`: leer y cerrar pestañas al colapsarlas/archivarlas, restaurar grupos y medir tiempo local en la pestaña activa.
   - `alarms`: ejecutar el temporizador Pomodoro / Foco libre y el guardado periódico de tiempo sin procesos permanentes.
   - `declarativeNetRequest`: redirigir dominios bloqueados configurados por el usuario hacia la pantalla local de pausa (`src/blocked/blocked.html`).
   - `notifications`: avisar al finalizar un bloque de enfoque, foco libre o descanso.
-  - `favicon`: mostrar íconos locales de sitios guardados sin llamadas a terceros.
   - `host_permissions` (`<all_urls>`): requerido por `declarativeNetRequest` para redirigir cualquier dominio que el usuario agregue a su lista de bloqueo hacia `src/blocked/blocked.html`.
   - *(Plan B si Google pide acotar `<all_urls>`)*: migrar a `optional_host_permissions` solicitando acceso al encender el bloqueador, o usar acción `block` si no se otorga redirección.
 
@@ -73,14 +71,14 @@ Todo lo que exige Google para aprobar y publicar la extensión v1.0:
   - URL de soporte / repositorio / landing (y URL pública de la Política de Privacidad).
 
 ### 4. Empaquetado limpio (.zip)
-- [ ] Actualizar `Changelog.md` y confirmar versión `1.0.0` en `manifest.json`.
-- [ ] Generar el paquete limpio de producción:
+- [x] Actualizar `Changelog.md` y confirmar versión `1.0.0` en `manifest.json`.
+- [x] Generar el paquete limpio de producción:
   ```bash
   python3 scripts/package.py
   ```
-- [ ] Verificar el contenido del `.zip` en `dist/organizate-v1.0.0.zip`:
-  - Debe incluir `manifest.json`, `assets/icons/*.png` y `src/`.
-  - **NO** debe incluir `.git`, `TASK.md`, `DESIGN.md`, `README.md`, `scripts/`, `.DS_Store` ni archivos temporales.
+- [x] Verificar el contenido del `.zip` en `dist/organizate-v1.0.0.zip`:
+  - Incluye únicamente `manifest.json`, `assets/icons/*.png` y `src/`.
+  - Excluye `.git`, `docs/`, `TASK.md`, `DESIGN.md`, `README.md`, `scripts/`, `.DS_Store` y `.svg`.
 - [ ] Probar instalando el `.zip` descomprimido en un perfil limpio de Chrome para confirmar que no falta ningún archivo.
 
 ### 5. Registro y Publicación en Chrome Web Store Developer Dashboard

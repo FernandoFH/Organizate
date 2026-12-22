@@ -30,8 +30,7 @@
     "tabs",
     "alarms",
     "declarativeNetRequest",
-    "notifications",
-    "favicon"
+    "notifications"
   ],
   "host_permissions": [
     "<all_urls>"

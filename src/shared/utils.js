@@ -88,21 +88,6 @@ export function getGreeting(date = new Date()) {
   return "Buenas noches";
 }
 
-export function getFaviconUrl(pageUrl) {
-  try {
-    if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id) {
-      const url = new URL(chrome.runtime.getURL("/_favicon/"));
-      url.searchParams.set("pageUrl", pageUrl);
-      url.searchParams.set("size", "32");
-      return url.toString();
-    }
-  } catch {
-    // Fallback below
-  }
-  const domain = extractDomain(pageUrl);
-  return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32` : "";
-}
-
 export function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")

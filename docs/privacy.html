@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Política de Privacidad — Organizate</title>
+    <style>
+      :root {
+        --bg-canvas: #f7f6f3;
+        --bg-surface: #fdfcfa;
+        --bg-subtle: #f1efe9;
+        --ink-primary: #191918;
+        --ink-secondary: #686661;
+        --ink-tertiary: #716f69;
+        --border-subtle: #eae8e2;
+        --sage-bg: #ebf2ea;
+        --sage-ink: #2c5b31;
+        --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+        --font-serif: "New York", "Iowan Old Style", Georgia, serif;
+        --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+        color-scheme: light;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg-canvas: #171614;
+          --bg-surface: #201f1c;
+          --bg-subtle: #2a2824;
+          --ink-primary: #f3f1eb;
+          --ink-secondary: #a8a59d;
+          --ink-tertiary: #908d85;
+          --border-subtle: #2e2c28;
+          --sage-bg: #1e2a20;
+          --sage-ink: #9cd3a1;
+          color-scheme: dark;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 48px 20px 72px;
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 36px 40px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 9999px;
+        background-color: var(--sage-bg);
+        color: var(--sage-ink);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 14px 0 8px;
+        font-family: var(--font-serif);
+        font-size: 32px;
+        font-weight: 500;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+
+      .updated {
+        margin: 0 0 24px;
+        font-size: 13px;
+        color: var(--ink-tertiary);
+        font-family: var(--font-mono);
+      }
+
+      .summary {
+        margin: 0 0 28px;
+        padding: 16px 18px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        color: var(--ink-primary);
+        font-size: 14.5px;
+      }
+
+      h2 {
+        margin: 28px 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      p {
+        margin: 0 0 12px;
+        color: var(--ink-secondary);
+      }
+
+      ul {
+        margin: 0 0 14px;
+        padding-left: 20px;
+        color: var(--ink-secondary);
+      }
+
+      li {
+        margin-bottom: 8px;
+      }
+
+      li strong {
+        color: var(--ink-primary);
+        font-weight: 600;
+      }
+
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background-color: var(--bg-subtle);
+        color: var(--ink-primary);
+      }
+
+      a {
+        color: var(--ink-primary);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      footer {
+        margin-top: 32px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 13px;
+        color: var(--ink-tertiary);
+      }
+
+      @media (max-width: 600px) {
+        body {
+          padding: 20px 14px 48px;
+        }
+        main {
+          padding: 24px 20px;
+        }
+        h1 {
+          font-size: 26px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="eyebrow">100% local y privado</span>
+      <h1>Política de Privacidad de Organizate</h1>
+      <p class="updated">Última actualización: diciembre de 2026 · Versión 1.0.0</p>
+
+      <p class="summary">
+        <strong>Resumen directo:</strong> Organizate no recopila, transmite, vende ni comparte ningún dato personal ni historial de navegación. Toda la información se almacena y procesa exclusivamente en tu navegador.
+      </p>
+
+      <h2>1. Datos que almacena la extensión (solo en tu dispositivo)</h2>
+      <p>
+        Para ofrecer sus funciones de productividad, Organizate guarda de forma local mediante <code>chrome.storage.local</code>, <code>chrome.storage.session</code> y <code>localStorage</code>:
+      </p>
+      <ul>
+        <li>Grupos de pestañas guardadas, títulos y URLs que el usuario decide archivar o importar.</li>
+        <li>Proyectos, tareas, metas, favoritos y preferencias de interfaz (tema claro/oscuro, ajustes de Pomodoro, foco libre y sonido ambiente).</li>
+        <li>Lista de dominios bloqueados definida por el propio usuario.</li>
+        <li>Estadísticas locales de tiempo por dominio y por grupo de interés (retenidas por un máximo de 30 días en el equipo).</li>
+      </ul>
+
+      <h2>2. Cero servidores externos y cero rastreo</h2>
+      <ul>
+        <li>Organizate <strong>no utiliza servidores propios ni de terceros</strong>, no requiere crear cuenta y no incluye analítica, telemetría ni publicidad.</li>
+        <li>El organizador de pestañas por intereses verticales y el sintetizador de sonido ambiente (Web Audio API) funcionan <strong>100% offline</strong> dentro del navegador.</li>
+        <li>Ninguna URL, tarea ni métrica de uso sale jamás de tu equipo.</li>
+      </ul>
+
+      <h2>3. Uso de los permisos de Chrome</h2>
+      <ul>
+        <li><code>storage</code>: guardar localmente tus pestañas archivadas, grupos, proyectos, tareas, metas, favoritos, ajustes y estadísticas de tiempo.</li>
+        <li><code>tabs</code>: leer y cerrar pestañas cuando decides colapsarlas o archivarlas, restaurar grupos guardados y contabilizar tiempo local en la pestaña activa.</li>
+        <li><code>alarms</code>: gestionar el temporizador Pomodoro / Foco libre y guardar periódicamente el tiempo de la sesión activa sin procesos permanentes en segundo plano.</li>
+        <li><code>declarativeNetRequest</code>: aplicar reglas locales que redirigen los dominios bloqueados por el usuario hacia la pantalla de pausa interna (<code>src/blocked/blocked.html</code>).</li>
+        <li><code>notifications</code>: mostrar una notificación local cuando termina un bloque de enfoque, foco libre o descanso.</li>
+        <li><code>&lt;all_urls&gt;</code> (host permissions): necesario para que <code>declarativeNetRequest</code> pueda redirigir cualquier dominio que el usuario decida agregar a su lista personal de bloqueo hacia la pantalla local de pausa.</li>
+      </ul>
+
+      <h2>4. Control y eliminación de datos</h2>
+      <p>
+        Tienes control total sobre tus datos en todo momento: puedes exportar tus grupos de pestañas en formato texto o JSON desde el tablero, eliminar elementos individuales o borrar todos los datos desinstalando la extensión desde <code>chrome://extensions</code>.
+      </p>
+
+      <h2>5. Contacto y código fuente</h2>
+      <p>
+        Organizate es un proyecto de código abierto. Si tienes dudas sobre esta política o quieres auditar el código fuente, puedes visitar el repositorio oficial en
+        <a href="https://github.com/FernandoFH/Organizate" target="_blank" rel="noopener noreferrer">github.com/FernandoFH/Organizate</a>.
+      </p>
+
+      <footer>
+        Organizate — Extensión de enfoque y productividad para Google Chrome (Manifest V3).
+      </footer>
+    </main>
+  </body>
+</html>

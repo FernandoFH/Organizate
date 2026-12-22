@@ -4,13 +4,13 @@ Extensión minimalista de Chrome (Manifest V3) diseñada para ayudarte a **enfoc
 
 ## Funcionalidades
 
-- **Colapsar pestañas en un clic**: guarda todas tus pestañas abiertas (sin tocar pestañas fijadas) y ordénalas automáticamente en grupos según tus intereses.
-- **Grupos de interés**: crea categorías personalizadas con reglas de dominio automático, busca entre tus pestañas guardadas, muévelas entre grupos y restaura grupos completos cuando los necesites.
-- **Tablero de tiempo por grupo**: registra automáticamente el tiempo invertido por dominio y por grupo de interés (hoy y últimos 7 días), almacenado 100% en tu equipo.
-- **Temporizador Pomodoro integrado**: ciclos de enfoque, pausa corta y pausa larga respaldados por `chrome.alarms`, con indicador en el ícono de la barra y notificaciones.
-- **Metas y lista de tareas**: define tu prioridad principal del día, crea metas medibles con seguimiento de progreso y gestiona tus tareas pendientes.
-- **Bloqueador de sitios de distracción**: bloquea dominios específicos siempre o únicamente durante tus bloques Pomodoro, redirigiendo a una pantalla serena que recuerda tu meta del día.
-- **Favoritos rápidos**: guarda tus sitios esenciales desde el popup o el tablero para acceder a ellos al instante.
+- **Vista Hoy con enfoque y relojes mundiales**: 4 relojes en orden cronológico (Ciudad de México, Nueva York, Buenos Aires y Sydney) con indicador día/noche y desfase de día, tareas con Drag & Drop (*Pendientes / Cumplidas*) y favoritos rápidos.
+- **Pomodoro + Foco libre**: bloques editables inline (Pomodoro tradicional o sesiones continuas de 1h a 12h), respaldados por `chrome.alarms`, badge en el ícono de Chrome y notificaciones.
+- **Sonido ambiente 100% offline**: sintetizador Web Audio con `AudioWorklet` (Estática, Lluvia, Mar, Biblioteca, Marrón), capas combinables, campana al terminar y sincronización opcional con Pomodoro.
+- **Pestañas, grupos y organizador por verticales**: colapsa pestañas en un clic con deduplicación global, organiza URLs localmente por intereses verticales (con verticales personalizadas), archiva pestañas específicas e importa/exporta en formato OneTab, Markdown o JSON.
+- **Proyectos, metas y tareas**: proyectos en barra lateral con barra de progreso, prioridad cíclica, fechas límite (*deadlines*), ordenamiento y botón *Deshacer (Undo)* al borrar.
+- **Tiempo y bloqueador de distracciones**: métricas locales por grupo y dominio (hoy y 7 días), bloqueo de sitios con `declarativeNetRequest` (siempre o solo al enfocar) y pantalla serena de pausa.
+- **Modo claro/oscuro y privacidad total**: tema automático o manual, badges de marca 100% locales sin llamadas externas y [política de privacidad](./docs/privacy.html).
 
 ## Arquitectura del proyecto
 
@@ -21,6 +21,8 @@ Organizate/
 ├── TASK.md                       # Checklist completo para llevar la extensión a producción
 ├── DESIGN.md                     # Sistema de diseño minimalista
 ├── Changelog.md                  # Historial de cambios
+├── docs/
+│   └── privacy.html              # Política de privacidad (lista para GitHub Pages)
 ├── assets/
 │   └── icons/                    # Íconos vectoriales y PNG (16, 32, 48, 128px)
 ├── scripts/
@@ -30,11 +32,15 @@ Organizate/
     ├── background/
     │   └── service-worker.js     # Pomodoro (alarms), bloqueador (DNR), colapso de pestañas y tracking
     ├── shared/
-    │   ├── tokens.css            # Tokens de color, tipografía y espaciado
+    │   ├── tokens.css            # Tokens de color, tipografía y espaciado (light/dark)
     │   ├── components.css        # Primitivas de UI reutilizables
+    │   ├── theme-init.js         # Bootstrap de tema sin parpadeo (FOUC)
     │   ├── icons.js              # Iconografía SVG uniforme
     │   ├── storage.js            # Capa de persistencia (chrome.storage.local + fallback)
-    │   └── utils.js              # Utilidades de fechas, dominios y formato
+    │   ├── tab-organizer.js      # Canonicalización, deduplicación y clasificador vertical local
+    │   ├── ambient-audio.js      # Motor de sonido ambiente Web Audio (offline)
+    │   ├── ambient-noise-worklet.js # Procesador AudioWorklet de ruido estéreo continuo
+    │   └── utils.js              # Utilidades de fechas, dominios, badges y formato
     ├── popup/                    # Popup rápido en la barra de Chrome (380px)
     ├── dashboard/                # Tablero completo y Nueva Pestaña de enfoque
     └── blocked/                  # Pantalla de pausa para sitios bloqueados
